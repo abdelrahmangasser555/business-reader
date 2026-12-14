@@ -1,0 +1,80 @@
+.file-tree__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.75rem 0;
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+}
+
+.tree-meta {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.offline-note {
+  margin: 0.35rem 0.75rem 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.file-tree {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.file-tree__search-wrap {
+  padding: 0.65rem 0.65rem 0.35rem;
+}
+
+.file-tree__search {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 2px solid var(--border-sketch);
+  border-radius: 8px;
+  background: var(--bg-paper);
+  color: var(--ink);
+}
+
+.file-tree__nav {
+  overflow: auto;
+  flex: 1;
+  padding: 0.25rem 0.35rem 1rem;
+}
+
+.file-tree__root,
+.file-tree__children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  padding: 0.28rem 0.35rem;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.file-tree__row:hover,
+.file-tree__row.active {
+  background: var(--accent-soft);
+}
+
+.file-tree__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

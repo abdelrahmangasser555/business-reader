@@ -1,0 +1,77 @@
+/* Theme tokens — add a new theme by copying a block and setting data-theme on <html>. */
+
+:root,
+[data-theme='sketch-light'] {
+  --bg-app: #e8e2d6;
+  --bg-panel: #f5f0e8;
+  --bg-paper: #fffdf8;
+  --ink: #1f1b16;
+  --ink-muted: #5c5348;
+  --accent: #2a6fdb;
+  --accent-soft: #cfe0ff;
+  --marker: rgba(255, 230, 109, 0.55);
+  --border-sketch: #3a342c;
+  --shadow-paper: 4px 6px 18px rgba(40, 30, 10, 0.12);
+  --code-bg: #f3ece0;
+  --highlight-border: #2a6fdb;
+}
+
+[data-theme='sketch-dark'] {
+  --bg-app: #1a1814;
+  --bg-panel: #242019;
+  --bg-paper: #2d2820;
+  --ink: #f2eadc;
+  --ink-muted: #b8aa96;
+  --accent: #7eb6ff;
+  --accent-soft: #3a4f6b;
+  --marker: rgba(255, 214, 92, 0.35);
+  --border-sketch: #d4c4a8;
+  --shadow-paper: 4px 6px 24px rgba(0, 0, 0, 0.45);
+  --code-bg: #1f1b16;
+  --highlight-border: #7eb6ff;
+}
+
+[data-theme='clean-minimal'] {
+  --bg-app: #f7f7f7;
+  --bg-panel: #ffffff;
+  --bg-paper: #ffffff;
+  --ink: #111111;
+  --ink-muted: #555555;
+  --accent: #000000;
+  --accent-soft: #e8e8e8;
+  --marker: rgba(0, 0, 0, 0.06);
+  --border-sketch: #111111;
+  --shadow-paper: none;
+  --code-bg: #f3f3f3;
+  --highlight-border: #000000;
+}
+
+[data-theme='sepia'] {
+  --bg-app: #d9c9a8;
+  --bg-panel: #efe4cc;
+  --bg-paper: #f8f0dc;
+  --ink: #3b2f1f;
+  --ink-muted: #6b5a42;
+  --accent: #8b4513;
+  --accent-soft: #e8d4b8;
+  --marker: rgba(255, 204, 120, 0.45);
+  --border-sketch: #5c4a32;
+  --shadow-paper: 3px 5px 16px rgba(80, 50, 20, 0.15);
+  --code-bg: #efe0c4;
+  --highlight-border: #8b4513;
+}
+
+[data-theme='high-contrast'] {
+  --bg-app: #000000;
+  --bg-panel: #000000;
+  --bg-paper: #000000;
+  --ink: #ffffff;
+  --ink-muted: #e0e0e0;
+  --accent: #ffff00;
+  --accent-soft: #333300;
+  --marker: rgba(255, 255, 0, 0.25);
+  --border-sketch: #ffffff;
+  --shadow-paper: none;
+  --code-bg: #1a1a1a;
+  --highlight-border: #ffff00;
+}
