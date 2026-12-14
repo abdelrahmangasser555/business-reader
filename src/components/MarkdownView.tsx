@@ -1,11 +1,14 @@
-import { useEffect, type ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { Children, cloneElement, isValidElement, useEffect, useMemo, type ReactElement, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { useNavigate } from 'react-router-dom';
+import { Link2 } from 'lucide-react';
 import { MermaidBlock } from './MermaidBlock';
-import { pathToUrl, resolveMarkdownHref, isReadableFilePath } from '../lib/paths';
+import { CodeBlock } from './CodeBlock';
+import { pathToUrl, resolveMarkdownHref, isReadableFilePath, slugifyHeading } from '../lib/paths';
+import { rawFileUrl } from '../lib/rawUrl';
 
 const sanitizeSchema = {
   ...defaultSchema,
@@ -13,6 +16,9 @@ const sanitizeSchema = {
     ...defaultSchema.attributes,
     input: [...(defaultSchema.attributes?.input ?? []), 'type', 'checked', 'disabled'],
     span: [...(defaultSchema.attributes?.span ?? []), 'className', 'class'],
+    code: [...(defaultSchema.attributes?.code ?? []), 'className'],
+    li: [...(defaultSchema.attributes?.li ?? []), 'className'],
+    ul: [...(defaultSchema.attributes?.ul ?? []), 'className'],
   },
 };
 
@@ -22,8 +28,62 @@ interface MarkdownViewProps {
   hash?: string;
 }
 
+export interface Frontmatter {
+  entries: [string, string][];
+  body: string;
+}
+
+export function splitFrontmatter(content: string): Frontmatter {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(content);
+  if (!m) return { entries: [], body: content };
+  const entries: [string, string][] = [];
+  for (const line of m[1]!.split(/\r?\n/)) {
+    const kv = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (kv && kv[2]) entries.push([kv[1]!, kv[2]!.replace(/^["']|["']$/g, '')]);
+  }
+  return { entries, body: content.slice(m[0].length) };
+}
+
+/** Supports `## Title {#custom-id}` (kramdown/pandoc style): strips the marker and returns the id. */
+function headingParts(children: ReactNode): { id: string; children: ReactNode } {
+  const arr = Children.toArray(children);
+  const last = arr[arr.length - 1];
+  if (typeof last === 'string') {
+    const m = /\s*\{#([\w-]+)\}\s*$/.exec(last);
+    if (m) {
+      const trimmed = last.slice(0, m.index);
+      return { id: m[1]!, children: [...arr.slice(0, -1), trimmed] };
+    }
+  }
+  return { id: slugifyHeading(flattenText(children)), children };
+}
+
+function flattenText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(flattenText).join('');
+  if (isValidElement(node)) return flattenText((node.props as { children?: ReactNode }).children);
+  return '';
+}
+
+function makeHeading(Tag: 'h1' | 'h2' | 'h3' | 'h4') {
+  return function Heading({ children, node: _node, ...props }: { children?: ReactNode; node?: unknown }) {
+    const { id, children: kids } = headingParts(children);
+    return (
+      <Tag id={id} {...props}>
+        {kids}
+        {Tag !== 'h1' && (
+          <a className="heading-anchor" href={`#${id}`} aria-label="Link to this section">
+            <Link2 size={14} strokeWidth={2} />
+          </a>
+        )}
+      </Tag>
+    );
+  };
+}
+
 export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
   const navigate = useNavigate();
+  const { entries, body } = useMemo(() => splitFrontmatter(content), [content]);
 
   useEffect(() => {
     if (!hash) return;
@@ -31,136 +91,110 @@ export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [content, hash]);
 
+  const components = useMemo<Components>(
+    () => ({
+      a({ href, children, node: _node, ...props }) {
+        if (href?.startsWith('#')) {
+          return (
+            <a
+              href={href}
+              onClick={(e) => {
+                e.preventDefault();
+                const el = document.getElementById(href.slice(1));
+                el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                history.replaceState(null, '', href);
+              }}
+              {...props}
+            >
+              {children}
+            </a>
+          );
+        }
+        const resolved = href ? resolveMarkdownHref(filePath, href) : null;
+        if (resolved) {
+          const isFile = isReadableFilePath(resolved.path);
+          const url = (resolved.path ? pathToUrl(resolved.path.replace(/\/$/, '')) : '/') + (resolved.hash ? `#${resolved.hash}` : '');
+          return (
+            <a
+              href={url}
+              className={isFile && !/\.md$/i.test(resolved.path) ? 'file-link' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(url);
+              }}
+              {...props}
+            >
+              {children}
+            </a>
+          );
+        }
+        return (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="external-link" {...props}>
+            {children}
+          </a>
+        );
+      },
+      img({ src, alt, node: _node, ...props }) {
+        const s = typeof src === 'string' ? src : '';
+        const resolved = s ? resolveMarkdownHref(filePath, s) : null;
+        return <img src={resolved ? rawFileUrl(resolved.path) : s} alt={alt ?? ''} loading="lazy" {...props} />;
+      },
+      h1: makeHeading('h1'),
+      h2: makeHeading('h2'),
+      h3: makeHeading('h3'),
+      h4: makeHeading('h4'),
+      table({ children, node: _node, ...props }) {
+        return (
+          <div className="table-wrap">
+            <table {...props}>{children}</table>
+          </div>
+        );
+      },
+      code({ className, children, node: _node, ...props }) {
+        return (
+          <code className={className} {...props}>
+            {children}
+          </code>
+        );
+      },
+      pre({ children }) {
+        const child = Children.toArray(children)[0];
+        if (isValidElement(child)) {
+          const el = child as ReactElement<{ className?: string; children?: ReactNode }>;
+          const lang = /language-([\w-]+)/.exec(el.props.className ?? '')?.[1];
+          const text = flattenText(el.props.children).replace(/\n$/, '');
+          if (lang === 'mermaid') return <MermaidBlock code={text} />;
+          return (
+            <CodeBlock lang={lang} text={text}>
+              {cloneElement(el)}
+            </CodeBlock>
+          );
+        }
+        return <pre>{children}</pre>;
+      },
+    }),
+    [filePath, navigate],
+  );
+
   return (
     <article className="markdown-body">
+      {entries.length > 0 && (
+        <dl className="frontmatter">
+          {entries.map(([k, v]) => (
+            <div key={k} className="frontmatter__row">
+              <dt>{k.replace(/[-_]/g, ' ')}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}
-        components={{
-          a({ href, children, ...props }) {
-            const resolved = href ? resolveMarkdownHref(filePath, href) : null;
-            if (resolved && (resolved.path.toLowerCase().endsWith('.md') || isReadableFilePath(resolved.path))) {
-              const url = pathToUrl(resolved.path) + (resolved.hash ? `#${resolved.hash}` : '');
-              return (
-                <a
-                  href={url}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate(url);
-                  }}
-                  {...props}
-                >
-                  {children}
-                </a>
-              );
-            }
-            return (
-              <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
-                {children}
-              </a>
-            );
-          },
-          h1({ children, ...props }) {
-            const id = slugFromChildren(children);
-            return (
-              <h1 id={id} {...props}>
-                {children}
-              </h1>
-            );
-          },
-          h2({ children, ...props }) {
-            const id = slugFromChildren(children);
-            return (
-              <h2 id={id} {...props}>
-                {children}
-              </h2>
-            );
-          },
-          h3({ children, ...props }) {
-            const id = slugFromChildren(children);
-            return (
-              <h3 id={id} {...props}>
-                {children}
-              </h3>
-            );
-          },
-          h4({ children, ...props }) {
-            const id = slugFromChildren(children);
-            return (
-              <h4 id={id} {...props}>
-                {children}
-              </h4>
-            );
-          },
-          span({ className, children, ...props }) {
-            if (className?.includes('status-badge')) {
-              return (
-                <span className={className} {...props}>
-                  {children}
-                </span>
-              );
-            }
-            return (
-              <span className={className} {...props}>
-                {children}
-              </span>
-            );
-          },
-          code({ className, children, ...props }) {
-            const match = /language-(\w+)/.exec(className ?? '');
-            const lang = match?.[1];
-            const text = String(children).replace(/\n$/, '');
-            if (lang === 'mermaid') {
-              return <MermaidBlock code={text} />;
-            }
-            const isBlock = className?.includes('language-');
-            if (isBlock) {
-              return (
-                <code className={className} {...props}>
-                  {children}
-                </code>
-              );
-            }
-            return (
-              <code className={className} {...props}>
-                {children}
-              </code>
-            );
-          },
-          pre({ children, ...props }) {
-            const child = Array.isArray(children) ? children[0] : children;
-            if (
-              child &&
-              typeof child === 'object' &&
-              'props' in child &&
-              (child.props as { className?: string }).className?.includes('language-mermaid')
-            ) {
-              return <>{children}</>;
-            }
-            return <pre {...props}>{children}</pre>;
-          },
-        }}
+        components={components}
       >
-        {content}
+        {body}
       </ReactMarkdown>
     </article>
   );
-}
-
-function slugFromChildren(children: ReactNode): string {
-  const text = flattenText(children);
-  return text
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, '-');
-}
-
-function flattenText(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(flattenText).join('');
-  if (node && typeof node === 'object' && 'props' in node) {
-    return flattenText((node as { props: { children?: ReactNode } }).props.children);
-  }
-  return '';
 }

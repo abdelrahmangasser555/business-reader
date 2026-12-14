@@ -1,259 +1,215 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Menu, Palette, RefreshCw, Settings } from 'lucide-react';
+import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { House, Menu, Moon, PanelLeftClose, RefreshCw, Search, Settings2, Sun, Wallet } from 'lucide-react';
 import { FileTree } from './components/FileTree';
 import { Breadcrumbs } from './components/Breadcrumbs';
-import { MarkdownView } from './components/MarkdownView';
 import { SettingsPanel } from './components/SettingsPanel';
-import { DocumentActions, DocumentViewer } from './components/DocumentViewer';
-import { fetchFile, fetchTree } from './lib/api';
-import { fileKindFromPath, formatFileSize } from './lib/fileKinds';
-import { loadOfflineFile, saveOfflineFile } from './lib/offline';
+import { CommandPalette } from './components/CommandPalette';
+import { ErrorState, SkeletonRows, StatusBadge } from './components/States';
+import { HomeView } from './views/HomeView';
+import { FolderView } from './views/FolderView';
+import { FileView } from './views/FileView';
+import { fetchTree } from './lib/api';
 import { normalizePath, pathToUrl, urlToPath } from './lib/paths';
-import { THEMES, type ThemeId } from './lib/settings';
+import { findNode, prettyName } from './lib/tree';
+import { businessOf } from './lib/business';
+import { relativeTime } from './lib/format';
 import { useSettings } from './hooks/useSettings';
 import type { TreeNode } from './types/tree';
 
-function useHash(): string {
-  const location = useLocation();
-  return location.hash.replace(/^#/, '');
-}
-
-function findNodeSize(tree: TreeNode[], path: string): number | undefined {
-  for (const node of tree) {
-    if (node.type === 'file' && node.path === path) return node.size;
-    if (node.children) {
-      const s = findNodeSize(node.children, path);
-      if (s != null) return s;
-    }
-  }
-  return undefined;
-}
-
-function ReaderPage({
-  tree,
-  onRefreshTree,
-  treeLoading,
-  treeError,
-  onSelectFile,
-  drawerOpen,
-  setDrawerOpen,
-  settingsOpen,
-  setSettingsOpen,
-}: {
+interface ShellProps {
   tree: TreeNode[];
-  onRefreshTree: (force?: boolean) => void;
   treeLoading: boolean;
   treeError: string | null;
-  onSelectFile: (path: string) => void;
-  drawerOpen: boolean;
-  setDrawerOpen: (v: boolean) => void;
-  settingsOpen: boolean;
-  setSettingsOpen: (v: boolean) => void;
-}) {
+  fetchedAt: string | null;
+  refreshKey: number;
+  onRefresh: () => void;
+  onRetryTree: () => void;
+}
+
+function useCurrentPath(): { path: string; hash: string } {
   const { '*': splat } = useParams();
-  const filePath = normalizePath(splat ? urlToPath(splat) : '');
-  const hash = useHash();
+  const location = useLocation();
+  return {
+    path: normalizePath(splat ? urlToPath(splat) : '').replace(/\/$/, ''),
+    hash: location.hash.replace(/^#/, ''),
+  };
+}
+
+function Shell({ tree, treeLoading, treeError, fetchedAt, refreshKey, onRefresh, onRetryTree }: ShellProps) {
+  const { path, hash } = useCurrentPath();
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
-  const [content, setContent] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [offlineNote, setOfflineNote] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const { settings, updateSettings } = useSettings();
+  const { dark, toggleDark } = useSettings();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const fileKind = filePath ? fileKindFromPath(filePath) : null;
-  const isMarkdown = fileKind === 'markdown';
+  const node = useMemo(() => findNode(tree, path), [tree, path]);
+  const last = path.split('/').pop() ?? '';
+  const looksLikeFile = /\.[a-z0-9]{1,5}$/i.test(last);
+  const isDir = node ? node.type === 'dir' : !looksLikeFile;
+  const exists = tree.length === 0 ? null : Boolean(node);
 
-  const loadFile = useCallback(async (path: string, refresh = false) => {
-    if (!path || fileKindFromPath(path) !== 'markdown') return;
-    setLoading(true);
-    setError(null);
-    setOfflineNote(null);
-    try {
-      const data = await fetchFile(path, refresh);
-      setContent(data.content);
-      saveOfflineFile(path, data.content);
-    } catch (e) {
-      const offline = loadOfflineFile(path);
-      if (offline) {
-        setContent(offline.content);
-        setOfflineNote(`Offline copy from ${new Date(offline.savedAt).toLocaleString()}`);
-      } else {
-        setContent(null);
-        setError(e instanceof Error ? e.message : 'Failed to load file');
+  const open = useCallback(
+    (p: string) => {
+      setDrawerOpen(false);
+      navigate(p ? pathToUrl(p) : '/');
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!hash) window.scrollTo({ top: 0 });
+  }, [path, hash]);
+
+  useEffect(() => {
+    const business = businessOf(path);
+    const title = !path ? 'Business brain' : isDir && business && !path.includes('/') ? business.name : prettyName(last);
+    document.title = `${title} · Business Reader`;
+  }, [path, isDir, last]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      } else if (e.key === '/' && !typing) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      } else if (e.key === 'Escape') {
+        setDrawerOpen(false);
       }
-    } finally {
-      setLoading(false);
-    }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   useEffect(() => {
-    if (filePath && isMarkdown) void loadFile(filePath);
-    else setContent(null);
-  }, [filePath, isMarkdown, loadFile]);
+    document.body.style.overflow = drawerOpen ? 'hidden' : '';
+  }, [drawerOpen]);
 
-  const title = useMemo(() => {
-    if (!filePath) return 'Business Reader';
-    const name = filePath.split('/').pop() ?? filePath;
-    return name.replace(/\.md$/i, '').replace(/\.[^.]+$/, '');
-  }, [filePath]);
+  const synced = relativeTime(fetchedAt);
+  const mobileTitle = !path ? 'Business brain' : isDir && !path.includes('/') ? (businessOf(path)?.name ?? path) : prettyName(last);
 
-  useEffect(() => {
-    document.title = filePath ? `${title} · Business Reader` : 'Business Reader';
-  }, [title, filePath]);
-
-  const cycleTheme = () => {
-    const idx = THEMES.findIndex((t) => t.id === settings.theme);
-    const next = THEMES[(idx + 1) % THEMES.length]!.id as ThemeId;
-    updateSettings({ theme: next });
-  };
-
-  const handleRefresh = () => {
-    onRefreshTree(true);
-    setRefreshKey((k) => k + 1);
-    if (filePath && isMarkdown) void loadFile(filePath, true);
-  };
-
-  const fileSize = filePath ? findNodeSize(tree, filePath) : undefined;
+  let content: React.ReactNode;
+  if (!path) {
+    content = <HomeView tree={tree} loading={treeLoading} fetchedAt={fetchedAt} refreshKey={refreshKey} onOpen={open} />;
+  } else if (isDir) {
+    content = node ? (
+      <FolderView node={node} refreshKey={refreshKey} onOpen={open} />
+    ) : treeError ? (
+      <div className="view"><ErrorState message={treeError} onRetry={onRetryTree} /></div>
+    ) : treeLoading ? (
+      <div className="view"><SkeletonRows rows={8} /></div>
+    ) : (
+      <div className="view"><ErrorState message={`No folder at ${path}`} /></div>
+    );
+  } else {
+    content = <FileView filePath={path} hash={hash} size={node?.size} refreshKey={refreshKey} exists={exists} />;
+  }
 
   return (
-    <>
-      <header className="app-header">
-        <div className="app-header__primary">
-          <button
-            type="button"
-            className="icon-chip icon-chip--ghost sidebar-toggle"
-            aria-label="Open file tree"
-            onClick={() => setDrawerOpen(true)}
-          >
-            <Menu size={20} />
-          </button>
-          <p className="app-header__title">{title}</p>
-        </div>
-        <div className="app-header__actions" role="toolbar" aria-label="Reader actions">
-          {filePath && !isMarkdown && (
-            <DocumentActions
-              filePath={filePath}
-              refresh={refreshKey > 0}
-              className="app-header__doc-actions"
-            />
-          )}
-          <button
-            type="button"
-            className="icon-chip icon-chip--ghost"
-            aria-label="Cycle theme"
-            onClick={cycleTheme}
-          >
-            <Palette size={18} />
-          </button>
-          <button
-            type="button"
-            className="icon-chip icon-chip--ghost"
-            aria-label="Refresh from GitHub"
-            disabled={treeLoading || loading}
-            onClick={handleRefresh}
-          >
-            <RefreshCw size={18} className={treeLoading || loading ? 'spin' : undefined} />
-          </button>
-          <button
-            type="button"
-            className="icon-chip icon-chip--ghost"
-            aria-label="Open settings"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Settings size={18} />
-          </button>
-        </div>
-      </header>
+    <div className={`shell${drawerOpen ? ' shell--drawer' : ''}`}>
+      <button type="button" className="scrim" aria-label="Close library" tabIndex={drawerOpen ? 0 : -1} onClick={() => setDrawerOpen(false)} />
 
-      <div className="app-body">
-        {drawerOpen && (
-          <button
-            type="button"
-            className="drawer-backdrop"
-            aria-label="Close file tree"
-            onClick={() => setDrawerOpen(false)}
-          />
-        )}
-        <aside className={`sidebar sidebar--drawer${drawerOpen ? ' open' : ''}`}>
-          <div className="file-tree__header">
-            <strong>Library</strong>
-            {treeLoading && (
-              <span className="status-badge status-badge--yellow">
-                <span className="status-badge__dot" />
-                Syncing
-              </span>
-            )}
-          </div>
-          {treeError && <div className="error-banner">{treeError}</div>}
-          <FileTree
-            tree={tree}
-            activePath={filePath}
-            search={search}
-            onSearchChange={setSearch}
-            onSelectFile={(path) => {
-              onSelectFile(path);
-              setDrawerOpen(false);
+      <aside className="sidebar" aria-label="Library">
+        <div className="sidebar__top">
+          <a
+            href="/"
+            className="brand"
+            onClick={(e) => {
+              e.preventDefault();
+              open('');
             }}
-          />
-        </aside>
+          >
+            <span className="brand__mark" aria-hidden>
+              <svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 4.5h8.5a4 4 0 0 1 0 8H5zM5 12.5h9.5a3.5 3.5 0 0 1 0 7H5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+            </span>
+            <span className="brand__name">Business<span className="brand__dim"> Reader</span></span>
+          </a>
+          <button type="button" className="icon-btn sidebar__close" onClick={() => setDrawerOpen(false)} aria-label="Close library">
+            <PanelLeftClose size={17} strokeWidth={1.9} />
+          </button>
+        </div>
 
-        <main className="main-pane">
-          {filePath ? (
-            <>
-              <Breadcrumbs
-                filePath={filePath}
-                onNavigate={(path) => navigate(pathToUrl(path))}
-              />
-              {offlineNote && <div className="offline-note">{offlineNote}</div>}
-              {error && <div className="error-banner">{error}</div>}
-              <div className={`reader-paper${!isMarkdown ? ' reader-paper--binary' : ''}`}>
-                <div className={`reader-paper__sheet${!isMarkdown ? ' reader-paper__sheet--flush' : ''}`}>
-                  {isMarkdown ? (
-                    <>
-                      {loading && !content ? (
-                        <p className="empty-state">Loading…</p>
-                      ) : content ? (
-                        <MarkdownView content={content} filePath={filePath} hash={hash} />
-                      ) : (
-                        <p className="empty-state">No content</p>
-                      )}
-                    </>
-                  ) : (
-                    <DocumentViewer
-                      filePath={filePath}
-                      refresh={refreshKey > 0}
-                      key={`${filePath}-${refreshKey}`}
-                    />
-                  )}
-                  {!isMarkdown && fileSize != null && formatFileSize(fileSize) && (
-                    <p className="doc-size-footer">{formatFileSize(fileSize)}</p>
-                  )}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="reader-paper">
-              <div className="reader-paper__sheet reader-paper__sheet--welcome">
-                <h1>Business Reader</h1>
-                <p>
-                  Open a document from the <strong>Library</strong> sidebar — markdown notes, PDFs,
-                  images, and office files from your business repo.
-                </p>
-                <p className="empty-state">
-                  Content syncs from GitHub (<code>main</code>) with a short cache. Tap refresh after
-                  new uploads.
-                </p>
-              </div>
+        <button type="button" className="search-trigger" onClick={() => setPaletteOpen(true)}>
+          <Search size={15} strokeWidth={2} />
+          <span>Search</span>
+          <kbd className="kbd">⌘K</kbd>
+        </button>
+
+        <nav className="sidebar__nav" aria-label="Shortcuts">
+          <a href="/" className={`nav-item${!path ? ' is-active' : ''}`} onClick={(e) => { e.preventDefault(); open(''); }}>
+            <House size={16} strokeWidth={1.8} /> Home
+          </a>
+          <a href={pathToUrl('cash-flow.md')} className={`nav-item${path === 'cash-flow.md' ? ' is-active' : ''}`} onClick={(e) => { e.preventDefault(); open('cash-flow.md'); }}>
+            <Wallet size={16} strokeWidth={1.8} /> Cash flow
+          </a>
+        </nav>
+
+        <p className="sidebar__label">Library</p>
+        <div className="sidebar__tree">
+          {treeError && tree.length === 0 ? (
+            <div className="sidebar__error">
+              <StatusBadge tone="red">Can’t reach GitHub</StatusBadge>
+              <button type="button" className="btn btn--sm" onClick={onRetryTree}>Retry</button>
             </div>
+          ) : tree.length === 0 ? (
+            <SkeletonRows rows={9} />
+          ) : (
+            <FileTree tree={tree} activePath={path} onSelectFile={open} onSelectFolder={open} />
           )}
+        </div>
+
+        <footer className="sidebar__foot">
+          {treeLoading ? (
+            <StatusBadge tone="yellow">Syncing</StatusBadge>
+          ) : treeError ? (
+            <StatusBadge tone="red" title={treeError}>Sync failed</StatusBadge>
+          ) : (
+            <StatusBadge tone="grey" still>{synced ? `Synced ${synced}` : 'Synced'}</StatusBadge>
+          )}
+          <button type="button" className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Reading settings">
+            <Settings2 size={16} strokeWidth={1.9} />
+          </button>
+        </footer>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <button type="button" className="icon-btn topbar__menu" aria-label="Open library" onClick={() => setDrawerOpen(true)}>
+            <Menu size={19} strokeWidth={1.9} />
+          </button>
+          <div className="topbar__crumbs">
+            <Breadcrumbs filePath={path} onNavigate={open} />
+          </div>
+          <p className="topbar__title">{mobileTitle}</p>
+          <div className="topbar__actions">
+            <button type="button" className="icon-btn topbar__search" aria-label="Search" onClick={() => setPaletteOpen(true)}>
+              <Search size={17} strokeWidth={1.9} />
+            </button>
+            <button type="button" className="icon-btn" aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Light mode' : 'Dark mode'} onClick={toggleDark}>
+              {dark ? <Sun size={17} strokeWidth={1.9} /> : <Moon size={17} strokeWidth={1.9} />}
+            </button>
+            <button type="button" className="icon-btn" aria-label="Refresh from GitHub" title="Refresh from GitHub" disabled={treeLoading} onClick={onRefresh}>
+              <RefreshCw size={16} strokeWidth={1.9} className={treeLoading ? 'spin' : undefined} />
+            </button>
+            <button type="button" className="icon-btn" aria-label="Reading settings" title="Reading settings" onClick={() => setSettingsOpen(true)}>
+              <Settings2 size={17} strokeWidth={1.9} />
+            </button>
+          </div>
+        </header>
+
+        <main className="content" key={path}>
+          {content}
         </main>
       </div>
 
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-    </>
+      <CommandPalette open={paletteOpen} tree={tree} onClose={() => setPaletteOpen(false)} onOpen={(p) => open(p)} />
+    </div>
   );
 }
 
@@ -261,9 +217,9 @@ export default function App() {
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [treeLoading, setTreeLoading] = useState(true);
   const [treeError, setTreeError] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const navigate = useNavigate();
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [, setTick] = useState(0);
 
   const loadTree = useCallback(async (force = false) => {
     setTreeLoading(true);
@@ -271,6 +227,7 @@ export default function App() {
     try {
       const data = await fetchTree(force);
       setTree(data.tree);
+      setFetchedAt(data.fetchedAt);
     } catch (e) {
       setTreeError(e instanceof Error ? e.message : 'Failed to load file tree');
     } finally {
@@ -280,60 +237,28 @@ export default function App() {
 
   useEffect(() => {
     void loadTree();
+    const id = setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => clearInterval(id);
   }, [loadTree]);
 
-  const onSelectFile = (path: string) => navigate(pathToUrl(path));
+  const props: ShellProps = {
+    tree,
+    treeLoading,
+    treeError,
+    fetchedAt,
+    refreshKey,
+    onRefresh: () => {
+      setRefreshKey((k) => k + 1);
+      void loadTree(true);
+    },
+    onRetryTree: () => void loadTree(true),
+  };
 
   return (
-    <div className="app-shell">
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <ReaderPage
-              tree={tree}
-              onRefreshTree={loadTree}
-              treeLoading={treeLoading}
-              treeError={treeError}
-              onSelectFile={onSelectFile}
-              drawerOpen={drawerOpen}
-              setDrawerOpen={setDrawerOpen}
-              settingsOpen={settingsOpen}
-              setSettingsOpen={setSettingsOpen}
-            />
-          }
-        />
-        <Route
-          path="/read/*"
-          element={
-            <ReaderPage
-              tree={tree}
-              onRefreshTree={loadTree}
-              treeLoading={treeLoading}
-              treeError={treeError}
-              onSelectFile={onSelectFile}
-              drawerOpen={drawerOpen}
-              setDrawerOpen={setDrawerOpen}
-              settingsOpen={settingsOpen}
-              setSettingsOpen={setSettingsOpen}
-            />
-          }
-        />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </div>
-  );
-}
-
-function NotFound() {
-  return (
-    <div className="reader-paper">
-      <div className="reader-paper__sheet">
-        <h1>Not found</h1>
-        <p>
-          <Link to="/">Back home</Link>
-        </p>
-      </div>
-    </div>
+    <Routes>
+      <Route path="/" element={<Shell {...props} />} />
+      <Route path="/read/*" element={<Shell {...props} />} />
+      <Route path="*" element={<Shell {...props} />} />
+    </Routes>
   );
 }
