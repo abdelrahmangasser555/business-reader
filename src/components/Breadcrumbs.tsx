@@ -9,7 +9,7 @@ export function Breadcrumbs({ filePath, onNavigate }: BreadcrumbsProps) {
   const parts = breadcrumbParts(filePath);
 
   return (
-    <nav className="breadcrumbs" aria-label="Breadcrumb">
+    <nav className="breadcrumbs breadcrumbs--sticky" aria-label="Breadcrumb">
       {parts.map((part, i) => (
         <span key={part.path} className="breadcrumbs__group">
           {i > 0 && <span className="breadcrumbs__sep">/</span>}

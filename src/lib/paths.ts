@@ -1,5 +1,15 @@
-/** Resolve a relative markdown href from the current file path. */
-export function resolveMarkdownHref(currentFilePath: string, href: string): { path: string; hash: string } | null {
+/** Resolve a relative repo href from the current file path (markdown, PDFs, images, etc.). */
+export function resolveMarkdownHref(
+  currentFilePath: string,
+  href: string,
+): { path: string; hash: string } | null {
+  return resolveRelativeRepoHref(currentFilePath, href);
+}
+
+export function resolveRelativeRepoHref(
+  currentFilePath: string,
+  href: string,
+): { path: string; hash: string } | null {
   const trimmed = href.trim();
   if (!trimmed || trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('mailto:')) {
     return null;
@@ -13,7 +23,7 @@ export function resolveMarkdownHref(currentFilePath: string, href: string): { pa
     return { path: normalizePath(currentFilePath), hash };
   }
 
-  if (!pathPart.toLowerCase().endsWith('.md')) {
+  if (!pathPart) {
     return null;
   }
 
@@ -32,7 +42,12 @@ export function resolveMarkdownHref(currentFilePath: string, href: string): { pa
     resolved.push(seg);
   }
 
-  return { path: resolved.join('/'), hash };
+  return { path: resolved.join('/'), hash: pathPart.toLowerCase().endsWith('.md') ? hash : '' };
+}
+
+export function isReadableFilePath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return /\.(md|pdf|png|jpe?g|gif|webp|svg|docx?|xlsx?|pptx?|csv|txt|zip)$/i.test(lower);
 }
 
 export function normalizePath(path: string): string {

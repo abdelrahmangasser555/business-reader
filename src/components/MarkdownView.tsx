@@ -5,13 +5,14 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { useNavigate } from 'react-router-dom';
 import { MermaidBlock } from './MermaidBlock';
-import { pathToUrl, resolveMarkdownHref } from '../lib/paths';
+import { pathToUrl, resolveMarkdownHref, isReadableFilePath } from '../lib/paths';
 
 const sanitizeSchema = {
   ...defaultSchema,
   attributes: {
     ...defaultSchema.attributes,
     input: [...(defaultSchema.attributes?.input ?? []), 'type', 'checked', 'disabled'],
+    span: [...(defaultSchema.attributes?.span ?? []), 'className', 'class'],
   },
 };
 
@@ -38,7 +39,7 @@ export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
         components={{
           a({ href, children, ...props }) {
             const resolved = href ? resolveMarkdownHref(filePath, href) : null;
-            if (resolved) {
+            if (resolved && (resolved.path.toLowerCase().endsWith('.md') || isReadableFilePath(resolved.path))) {
               const url = pathToUrl(resolved.path) + (resolved.hash ? `#${resolved.hash}` : '');
               return (
                 <a
@@ -89,6 +90,20 @@ export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
               <h4 id={id} {...props}>
                 {children}
               </h4>
+            );
+          },
+          span({ className, children, ...props }) {
+            if (className?.includes('status-badge')) {
+              return (
+                <span className={className} {...props}>
+                  {children}
+                </span>
+              );
+            }
+            return (
+              <span className={className} {...props}>
+                {children}
+              </span>
             );
           },
           code({ className, children, ...props }) {

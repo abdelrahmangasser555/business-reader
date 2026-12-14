@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { fetchMarkdownTree } from '../lib/github-client.ts';
+import { fetchRepositoryTree } from '../lib/github-client.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
@@ -10,8 +10,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
 
   try {
-    const data = await fetchMarkdownTree(forceRefresh);
-    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+    const data = await fetchRepositoryTree(forceRefresh);
+    res.setHeader('Cache-Control', 'private, s-maxage=60, stale-while-revalidate=30');
     return res.status(200).json(data);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';

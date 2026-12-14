@@ -32,3 +32,9 @@ export async function fetchFile(path: string, refresh = false): Promise<FileResp
   }
   return res.json();
 }
+
+export function rawContentUrl(path: string, refresh = false): string {
+  const params = new URLSearchParams({ path });
+  if (refresh) params.set('refresh', '1');
+  return `/api/raw?${params}`;
+}

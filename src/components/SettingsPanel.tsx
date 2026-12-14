@@ -1,6 +1,6 @@
 import { BODY_FONTS, HEADING_FONTS, THEMES } from '../lib/settings';
 import { useSettings } from '../hooks/useSettings';
-import { CloseIcon } from './Icons';
+import { X } from 'lucide-react';
 
 interface SettingsPanelProps {
   open: boolean;
@@ -23,8 +23,8 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       >
         <header className="settings-panel__header">
           <h2>Reading settings</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close settings">
-            <CloseIcon />
+          <button type="button" className="icon-chip icon-chip--ghost" onClick={onClose} aria-label="Close settings">
+            <X size={20} />
           </button>
         </header>
 
