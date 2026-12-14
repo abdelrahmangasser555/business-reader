@@ -18,11 +18,24 @@
   background: var(--bg-app);
   transform: var(--tf);
   transform-origin: 50% 0;
-  will-change: transform;
+  will-change: transform, opacity;
+  /* Soft ease-out, no overshoot: panes glide into place and settle. */
   transition:
-    transform 0.46s var(--ease),
-    opacity 0.3s ease;
+    transform var(--stack-move, 0.4s) var(--stack-ease),
+    opacity var(--stack-fade, 0.3s) var(--stack-ease);
   backface-visibility: hidden;
+}
+
+.stack {
+  --stack-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --stack-ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --stack-move: 0.4s;
+  --stack-fade: 0.3s;
+}
+
+.stack[data-mode='mobile'] {
+  --stack-move: 0.34s;
+  --stack-fade: 0.26s;
 }
 
 .pane::after {
@@ -32,7 +45,7 @@
   background: #000;
   opacity: var(--dim, 0);
   pointer-events: none;
-  transition: opacity 0.3s ease;
+  transition: opacity var(--stack-move, 0.4s) var(--stack-ease);
   border-radius: inherit;
   z-index: 3;
 }
@@ -40,7 +53,7 @@
 .pane__body {
   position: absolute;
   inset: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s var(--stack-ease, ease);
 }
 
 .pane__scroll {
@@ -59,27 +72,65 @@
 }
 
 .pane--enter {
-  animation: pane-in 0.46s var(--ease) backwards;
+  animation: pane-in var(--stack-move, 0.4s) var(--stack-ease, ease-out) backwards;
 }
 
 @keyframes pane-in {
   from {
     transform: var(--tf-from);
+    opacity: 0;
   }
 }
 
+/* Leaving panes fade out while drifting a short distance; a soft ease-in-out keeps it calm. */
 .pane--exit {
   pointer-events: none;
-  transform: var(--tf-exit);
-  opacity: 0;
-  transition:
-    transform 0.4s var(--ease),
-    opacity 0.34s ease 0.06s;
+  animation: pane-out 0.36s var(--stack-ease-soft, ease-in-out) forwards;
+}
+
+.stack[data-mode='mobile'] .pane--exit {
+  animation-duration: 0.32s;
+}
+
+@keyframes pane-out {
+  from {
+    transform: var(--tf);
+    opacity: 1;
+  }
+  to {
+    transform: var(--tf-exit);
+    opacity: 0;
+  }
+}
+
+/* Swipe-back: continue from where the finger released the card. */
+.pane--exit-drag {
+  animation-name: pane-out-drag;
+  animation-timing-function: var(--stack-ease, ease-out);
+}
+
+@keyframes pane-out-drag {
+  from {
+    transform: var(--tf-exit-from, var(--tf));
+    opacity: 1;
+  }
+  to {
+    transform: var(--tf-exit);
+    opacity: 0;
+  }
 }
 
 /* Spine (collapsed pane) */
 .pane__spine {
-  display: none;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.3s var(--stack-ease, ease),
+    visibility 0s linear 0.3s,
+    background-color 0.15s ease,
+    color 0.15s ease;
   position: absolute;
   top: 0;
   left: 0;
@@ -94,7 +145,6 @@
   background: var(--bg-sidebar);
   color: var(--ink-2);
   text-align: center;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .pane__spine:hover {
@@ -151,7 +201,14 @@
 }
 
 .stack[data-mode='desktop'] .pane[data-role='spine'] .pane__spine {
-  display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.32s var(--stack-ease, ease) 0.06s,
+    visibility 0s,
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .stack[data-mode='desktop'] .pane[data-role='spine'] .pane__body {
@@ -167,7 +224,7 @@
   height: 2px;
   background: var(--ink);
   z-index: 4;
-  animation: marker-in 0.5s var(--ease) 0.15s backwards;
+  animation: marker-in 0.45s var(--stack-ease, ease-out) 0.12s backwards;
   transform-origin: left;
 }
 
@@ -207,6 +264,7 @@
 
 .stack[data-mode='mobile'] .pane[data-role='behind'] .pane__spine {
   display: block;
+  visibility: visible;
   width: auto;
   right: 0;
   height: 100%;
@@ -252,7 +310,7 @@
   border: 1px solid var(--line);
   border-radius: 99px;
   background: var(--bg-raised);
-  animation: pop-in 0.25s var(--ease-out) both;
+  animation: pop-in 0.3s var(--stack-ease, ease-out) both;
 }
 
 .stackpill__btn {
@@ -407,15 +465,24 @@
 @media (prefers-reduced-motion: reduce) {
   .pane,
   .pane--enter,
-  .pane--exit {
+  .pane--exit,
+  .pane--exit-drag {
     transition: opacity 0.16s linear !important;
     animation-name: pane-fade !important;
     animation-duration: 0.16s !important;
     animation-iteration-count: 1 !important;
   }
 
-  .pane--exit {
+  .pane--exit,
+  .pane--exit-drag {
     transform: var(--tf) !important;
+    animation-name: pane-fade-out !important;
+    animation-fill-mode: forwards !important;
+  }
+
+  .pane::after,
+  .pane__body,
+  .pane__spine {
     transition: opacity 0.16s linear !important;
   }
 
@@ -426,6 +493,15 @@
 
 @keyframes pane-fade {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes pane-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
     opacity: 0;
   }
 }
