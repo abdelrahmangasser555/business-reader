@@ -1,95 +1,101 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { memo, useEffect, useState } from 'react';
 import type { TreeNode } from '../types/tree';
 import { pathToUrl } from '../lib/paths';
-import { formatFileSize } from '../lib/fileKinds';
 import { FileTreeIcon, FolderTreeIcon, TreeChevron } from './TreeIcons';
+import { BUSINESSES } from '../lib/business';
 
 interface FileTreeProps {
   tree: TreeNode[];
   activePath?: string;
-  search: string;
-  onSearchChange: (v: string) => void;
   onSelectFile: (path: string) => void;
+  onSelectFolder: (path: string) => void;
 }
 
 function parentPaths(filePath: string): string[] {
   const parts = filePath.split('/');
-  if (parts.length <= 1) return [];
   const out: string[] = [];
-  for (let i = 1; i < parts.length; i++) {
-    out.push(parts.slice(0, i).join('/'));
-  }
+  for (let i = 1; i < parts.length; i++) out.push(parts.slice(0, i).join('/'));
   return out;
 }
 
-function matchesSearch(node: TreeNode, query: string): boolean {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  if (node.name.toLowerCase().includes(q)) return true;
-  if (node.children?.some((c) => matchesSearch(c, q))) return true;
-  return false;
-}
+const EXPANDED_KEY = 'business-reader-tree-expanded';
 
-function TreeNodeRow({
+const Row = memo(function Row({
   node,
   depth,
   activePath,
   expanded,
   toggle,
   onSelectFile,
-  search,
+  onSelectFolder,
 }: {
   node: TreeNode;
   depth: number;
   activePath?: string;
   expanded: Set<string>;
-  toggle: (path: string) => void;
+  toggle: (path: string, force?: boolean) => void;
   onSelectFile: (path: string) => void;
-  search: string;
+  onSelectFolder: (path: string) => void;
 }) {
-  if (!matchesSearch(node, search)) return null;
-
   const isDir = node.type === 'dir';
-  const isOpen = expanded.has(node.path) || Boolean(search);
+  const isOpen = expanded.has(node.path);
   const isActive = node.path === activePath;
-  const pad = 0.45 + depth * 0.55;
+  const style = { '--depth': depth } as React.CSSProperties;
 
   return (
-    <li className={`file-tree__item${isDir && isOpen ? ' file-tree__item--open' : ''}`}>
+    <li role="treeitem" aria-expanded={isDir ? isOpen : undefined} aria-selected={isActive}>
       {isDir ? (
-        <button
-          type="button"
-          className="file-tree__row"
-          style={{ paddingLeft: `${pad}rem` }}
-          onClick={() => toggle(node.path)}
-          aria-expanded={isOpen}
-        >
-          <TreeChevron open={isOpen} />
-          <FolderTreeIcon name={node.name} open={isOpen} />
-          <span className="file-tree__label">{node.name}</span>
-        </button>
+        <div className={`tree-row tree-row--dir${isActive ? ' is-active' : ''}`} style={style}>
+          <button
+            type="button"
+            className="tree-row__toggle"
+            onClick={() => toggle(node.path)}
+            aria-label={isOpen ? `Collapse ${node.name}` : `Expand ${node.name}`}
+            tabIndex={-1}
+          >
+            <TreeChevron open={isOpen} />
+          </button>
+          <a
+            href={pathToUrl(node.path)}
+            className="tree-row__link"
+            onClick={(e) => {
+              e.preventDefault();
+              if (!isOpen) toggle(node.path, true);
+              onSelectFolder(node.path);
+            }}
+          >
+            <span className="tree-row__icon">
+              <FolderTreeIcon name={node.name} open={isOpen} />
+            </span>
+            <span className="tree-row__label">
+              {depth === 0 && node.name in BUSINESSES ? BUSINESSES[node.name as keyof typeof BUSINESSES].name : node.name}
+            </span>
+          </a>
+        </div>
       ) : (
         <a
           href={pathToUrl(node.path)}
-          className={`file-tree__row${isActive ? ' active' : ''}`}
-          style={{ paddingLeft: `${pad + 0.95}rem` }}
+          className={`tree-row tree-row--file${isActive ? ' is-active' : ''}`}
+          style={style}
+          aria-current={isActive ? 'page' : undefined}
           onClick={(e) => {
             e.preventDefault();
             onSelectFile(node.path);
           }}
         >
-          <FileTreeIcon path={node.path} />
-          <span className="file-tree__label">{node.name}</span>
-          {node.size != null && (
-            <span className="file-tree__size">{formatFileSize(node.size)}</span>
+          <span className="tree-row__icon">
+            <FileTreeIcon path={node.path} />
+          </span>
+          <span className="tree-row__label">{node.name.replace(/\.md$/i, '')}</span>
+          {!/\.md$/i.test(node.name) && (
+            <span className="tree-row__ext">{node.name.split('.').pop()}</span>
           )}
         </a>
       )}
       {isDir && isOpen && node.children && (
-        <ul className="file-tree__children">
+        <ul role="group" className="tree-children" style={style}>
           {node.children.map((child) => (
-            <TreeNodeRow
+            <Row
               key={child.path}
               node={child}
               depth={depth + 1}
@@ -97,75 +103,66 @@ function TreeNodeRow({
               expanded={expanded}
               toggle={toggle}
               onSelectFile={onSelectFile}
-              search={search}
+              onSelectFolder={onSelectFolder}
             />
           ))}
         </ul>
       )}
     </li>
   );
-}
+});
 
-export function FileTree({
-  tree,
-  activePath,
-  search,
-  onSearchChange,
-  onSelectFile,
-}: FileTreeProps) {
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+export function FileTree({ tree, activePath, onSelectFile, onSelectFolder }: FileTreeProps) {
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(sessionStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]));
+  }, [expanded]);
 
   useEffect(() => {
     if (!activePath) return;
     const parents = parentPaths(activePath);
     if (parents.length === 0) return;
     setExpanded((prev) => {
+      if (parents.every((p) => prev.has(p))) return prev;
       const next = new Set(prev);
       for (const p of parents) next.add(p);
       return next;
     });
   }, [activePath]);
 
-  const toggle = (path: string) => {
+  const toggle = (path: string, force?: boolean) => {
     setExpanded((prev) => {
       const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
+      const open = force ?? !next.has(path);
+      if (open) next.add(path);
+      else next.delete(path);
       return next;
     });
   };
 
-  const filteredTree = useMemo(() => tree, [tree]);
-
   return (
-    <div className="file-tree">
-      <div className="file-tree__search-wrap">
-        <Search size={16} className="file-tree__search-icon" aria-hidden />
-        <input
-          type="search"
-          className="file-tree__search"
-          placeholder="Search files…"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          aria-label="Search files by name"
-        />
-      </div>
-      <nav className="file-tree__nav" aria-label="Repository files">
-        <ul className="file-tree__root">
-          {filteredTree.map((node) => (
-            <TreeNodeRow
-              key={node.path}
-              node={node}
-              depth={0}
-              activePath={activePath}
-              expanded={expanded}
-              toggle={toggle}
-              onSelectFile={onSelectFile}
-              search={search}
-            />
-          ))}
-        </ul>
-      </nav>
-    </div>
+    <nav className="tree" aria-label="Repository files">
+      <ul role="tree" className="tree-root">
+        {tree.map((node) => (
+          <Row
+            key={node.path}
+            node={node}
+            depth={0}
+            activePath={activePath}
+            expanded={expanded}
+            toggle={toggle}
+            onSelectFile={onSelectFile}
+            onSelectFolder={onSelectFolder}
+          />
+        ))}
+      </ul>
+    </nav>
   );
 }

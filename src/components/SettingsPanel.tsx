@@ -1,131 +1,168 @@
-import { BODY_FONTS, HEADING_FONTS, THEMES } from '../lib/settings';
+import { useEffect } from 'react';
+import { Check, RotateCcw, X } from 'lucide-react';
+import { BODY_FONTS, HEADING_FONTS, THEMES, themeMeta } from '../lib/settings';
 import { useSettings } from '../hooks/useSettings';
-import { X } from 'lucide-react';
 
 interface SettingsPanelProps {
   open: boolean;
   onClose: () => void;
 }
 
+function Slider({
+  label,
+  value,
+  display,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  display: string;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+}) {
+  const pct = ((value - min) / (max - min)) * 100;
+  return (
+    <label className="slider">
+      <span className="slider__head">
+        <span>{label}</span>
+        <span className="slider__value">{display}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        style={{ '--pct': `${pct}%` } as React.CSSProperties}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </label>
+  );
+}
+
 export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   const { settings, updateSettings, resetSettings } = useSettings();
+  const paper = themeMeta(settings.theme).paper;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   return (
-    <div className="settings-overlay" role="presentation" onClick={onClose}>
-      <aside
-        className="settings-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Reader settings"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="settings-panel__header">
-          <h2>Reading settings</h2>
-          <button type="button" className="icon-chip icon-chip--ghost" onClick={onClose} aria-label="Close settings">
-            <X size={20} />
+    <div className="sheet-overlay" role="presentation" onClick={onClose}>
+      <aside className="settings" role="dialog" aria-modal="true" aria-label="Reading settings" onClick={(e) => e.stopPropagation()}>
+        <div className="settings__grabber" aria-hidden />
+        <header className="settings__header">
+          <h2>Reading</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close settings">
+            <X size={18} strokeWidth={2} />
           </button>
         </header>
 
-        <section className="settings-section">
-          <h3>Theme</h3>
-          <div className="settings-chips">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="chip-btn"
-                aria-pressed={settings.theme === t.id}
-                onClick={() => updateSettings({ theme: t.id })}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </section>
+        <div className="settings__body">
+          <section className="settings__section">
+            <h3>Theme</h3>
+            <div className="theme-grid">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="theme-tile"
+                  aria-pressed={settings.theme === t.id}
+                  onClick={() => updateSettings({ theme: t.id })}
+                >
+                  <span className="theme-tile__preview" style={{ background: t.swatch.bg }}>
+                    <span className="theme-tile__sheet" style={{ background: t.swatch.sheet, color: t.swatch.ink }}>
+                      <span className="theme-tile__aa" style={{ fontFamily: t.paper ? '"Caveat", cursive' : 'Inter, sans-serif' }}>
+                        Aa
+                      </span>
+                      <span className="theme-tile__line" style={{ background: t.swatch.ink }} />
+                      <span className="theme-tile__line theme-tile__line--short" style={{ background: t.swatch.accent }} />
+                    </span>
+                    {settings.theme === t.id && (
+                      <span className="theme-tile__check">
+                        <Check size={11} strokeWidth={3} />
+                      </span>
+                    )}
+                  </span>
+                  <span className="theme-tile__label">{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
 
-        <section className="settings-section">
-          <h3>Fonts</h3>
-          <label className="settings-label">
-            Body font
-            <select
-              value={settings.bodyFont}
-              onChange={(e) => updateSettings({ bodyFont: e.target.value as typeof settings.bodyFont })}
-            >
+          <section className="settings__section">
+            <h3>Text</h3>
+            <div className="segmented" role="radiogroup" aria-label="Body font">
               {BODY_FONTS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
+                <button
+                  key={f.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.bodyFont === f.id}
+                  className="segmented__item"
+                  onClick={() => updateSettings({ bodyFont: f.id })}
+                >
+                  <span className="segmented__aa" style={{ fontFamily: f.css }}>Ag</span>
+                  <span className="segmented__label">{f.label}</span>
+                </button>
               ))}
-            </select>
-          </label>
-          <label className="settings-label">
-            Heading font
-            <select
-              value={settings.headingFont}
-              onChange={(e) =>
-                updateSettings({ headingFont: e.target.value as typeof settings.headingFont })
-              }
-              disabled={!settings.useHeadingFont}
-            >
-              {HEADING_FONTS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              checked={settings.useHeadingFont}
-              onChange={(e) => updateSettings({ useHeadingFont: e.target.checked })}
-            />
-            Use hand-drawn heading font
-          </label>
-        </section>
+            </div>
 
-        <section className="settings-section">
-          <h3>Layout</h3>
-          <label className="settings-label">
-            Base font size ({settings.fontSize}px)
-            <input
-              type="range"
-              min={14}
-              max={24}
-              step={1}
-              value={settings.fontSize}
-              onChange={(e) => updateSettings({ fontSize: Number(e.target.value) })}
-            />
-          </label>
-          <label className="settings-label">
-            Line height ({settings.lineHeight.toFixed(2)})
-            <input
-              type="range"
-              min={1.3}
-              max={2}
-              step={0.05}
-              value={settings.lineHeight}
-              onChange={(e) => updateSettings({ lineHeight: Number(e.target.value) })}
-            />
-          </label>
-          <label className="settings-label">
-            Content width ({settings.contentWidth}rem)
-            <input
-              type="range"
-              min={32}
-              max={56}
-              step={1}
-              value={settings.contentWidth}
-              onChange={(e) => updateSettings({ contentWidth: Number(e.target.value) })}
-            />
-          </label>
-        </section>
+            <Slider label="Size" value={settings.fontSize} display={`${settings.fontSize}px`} min={14} max={24} step={1} onChange={(v) => updateSettings({ fontSize: v })} />
+            <Slider label="Line height" value={settings.lineHeight} display={settings.lineHeight.toFixed(2)} min={1.3} max={2} step={0.05} onChange={(v) => updateSettings({ lineHeight: v })} />
+            <Slider label="Width" value={settings.contentWidth} display={`${settings.contentWidth}rem`} min={32} max={56} step={1} onChange={(v) => updateSettings({ contentWidth: v })} />
+          </section>
 
-        <footer className="settings-panel__footer">
-          <button type="button" className="chip-btn" onClick={resetSettings}>
-            Reset defaults
+          <section className={`settings__section${paper ? '' : ' is-muted'}`}>
+            <div className="settings__row">
+              <div>
+                <h3>Hand-drawn headings</h3>
+                <p className="settings__hint">{paper ? 'Sketch-note headings on paper themes.' : 'Available on Sketch and Sepia themes.'}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.useHeadingFont}
+                className="switch"
+                onClick={() => updateSettings({ useHeadingFont: !settings.useHeadingFont })}
+                aria-label="Hand-drawn headings"
+              >
+                <span className="switch__thumb" />
+              </button>
+            </div>
+            {settings.useHeadingFont && (
+              <div className="chip-row chip-row--wrap">
+                {HEADING_FONTS.filter((f) => f.id !== 'system').map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={settings.headingFont === f.id}
+                    onClick={() => updateSettings({ headingFont: f.id })}
+                    style={{ fontFamily: f.css, fontSize: '1.05rem' }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <footer className="settings__footer">
+          <button type="button" className="btn btn--ghost" onClick={resetSettings}>
+            <RotateCcw size={14} strokeWidth={2} /> Reset to defaults
           </button>
         </footer>
       </aside>

@@ -10,6 +10,7 @@ import {
   demoPdfBytes,
   isDemoMode,
 } from './lib/demo-fixtures.ts'
+import { fetchActivity, parseActivityPaths } from './lib/activity.ts'
 
 function apiDevPlugin(env: Record<string, string>): Plugin {
   return {
@@ -52,6 +53,23 @@ function apiDevPlugin(env: Record<string, string>): Plugin {
               })
             }
             const data = await fetchRepositoryTree(forceRefresh, processEnv)
+            return sendJson(200, data)
+          }
+          if (url.pathname === '/api/activity') {
+            const paths = parseActivityPaths(url.searchParams.get('paths'))
+            if (demo) {
+              const now = Date.now()
+              return sendJson(200, {
+                entries: paths.map((p, i) => ({
+                  path: p,
+                  date: new Date(now - (i + 1) * 3_600_000 * 7).toISOString(),
+                  message: 'Demo commit',
+                  author: 'Demo',
+                })),
+                fetchedAt: new Date().toISOString(),
+              })
+            }
+            const data = await fetchActivity(paths, forceRefresh, processEnv)
             return sendJson(200, data)
           }
           if (url.pathname === '/api/file') {
@@ -130,8 +148,8 @@ export default defineConfig(({ mode }) => {
           name: 'Business Reader',
           short_name: 'Business',
           description: 'Markdown and documents reader for your business knowledge base',
-          theme_color: '#f7f7f7',
-          background_color: '#f7f7f7',
+          theme_color: '#fbfaf7',
+          background_color: '#fbfaf7',
           display: 'standalone',
           start_url: '/',
           icons: [
@@ -141,9 +159,25 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          // Precache the app shell only; lazy chunks (PDF viewer, Mermaid diagrams) are cached on first use.
+          globPatterns: ['**/*.{css,html,ico,png,svg,woff2}', 'assets/index-*.js', 'assets/MarkdownView-*.js', '*.js'],
+          globIgnores: ['**/fixtures/**'],
           navigateFallback: '/index.html',
           runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.startsWith('/assets/') && url.pathname.endsWith('.js'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lazy-chunks',
+                expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',
+              handler: 'StaleWhileRevalidate',
+              options: { cacheName: 'google-fonts', expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365 } },
+            },
             {
               urlPattern: ({ url }) =>
                 url.pathname.startsWith('/api/raw') ||
@@ -158,6 +192,16 @@ export default defineConfig(({ mode }) => {
                 cacheName: 'api-file-json',
                 networkTimeoutSeconds: 10,
                 expiration: { maxEntries: 40, maxAgeSeconds: 60 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              urlPattern: ({ url }) => url.pathname === '/api/activity',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'api-activity',
+                networkTimeoutSeconds: 8,
+                expiration: { maxEntries: 40, maxAgeSeconds: 600 },
                 cacheableResponse: { statuses: [200] },
               },
             },

@@ -1,100 +1,80 @@
 import { lazy, Suspense } from 'react';
-import {
-  Download,
-  ExternalLink,
-  File,
-  FileArchive,
-  FileSpreadsheet,
-  FileText,
-} from 'lucide-react';
+import { Download, ExternalLink, FileArchive, FileSpreadsheet, FileText, File as FileIcon } from 'lucide-react';
 import { rawFileUrl } from '../lib/rawUrl';
-import { fileKindFromPath, type FileKind } from '../lib/fileKinds';
+import { fileKindFromPath, formatFileSize, type FileKind } from '../lib/fileKinds';
+import { EmptyState } from './States';
 
-const PdfViewer = lazy(() =>
-  import('./PdfViewer').then((m) => ({ default: m.PdfViewer })),
-);
+const PdfViewer = lazy(() => import('./PdfViewer').then((m) => ({ default: m.PdfViewer })));
 
 interface DocumentViewerProps {
   filePath: string;
   refresh?: boolean;
+  size?: number;
+  onRetry?: () => void;
 }
 
 function kindIcon(kind: FileKind) {
+  const p = { size: 26, strokeWidth: 1.5 };
   switch (kind) {
     case 'spreadsheet':
-      return <FileSpreadsheet size={40} strokeWidth={1.5} />;
+      return <FileSpreadsheet {...p} />;
     case 'document':
-      return <FileText size={40} strokeWidth={1.5} />;
+      return <FileText {...p} />;
     case 'archive':
-      return <FileArchive size={40} strokeWidth={1.5} />;
+      return <FileArchive {...p} />;
     default:
-      return <File size={40} strokeWidth={1.5} />;
+      return <FileIcon {...p} />;
   }
 }
 
-export function DocumentActions({
-  filePath,
-  refresh,
-  className,
-}: {
-  filePath: string;
-  refresh?: boolean;
-  className?: string;
-}) {
-  const openUrl = rawFileUrl(filePath, { refresh });
-  const downloadUrl = rawFileUrl(filePath, { refresh, download: true });
-
-  return (
-    <div className={className ?? 'doc-actions'} role="group" aria-label="Document actions">
-      <a className="icon-chip" href={downloadUrl} download>
-        <Download size={18} />
-        <span className="icon-chip__label">Download</span>
-      </a>
-      <a className="icon-chip" href={openUrl} target="_blank" rel="noopener noreferrer">
-        <ExternalLink size={18} />
-        <span className="icon-chip__label">Open</span>
-      </a>
-    </div>
-  );
-}
-
-export function DocumentViewer({ filePath, refresh }: DocumentViewerProps) {
+export function DocumentViewer({ filePath, refresh, size, onRetry }: DocumentViewerProps) {
   const kind = fileKindFromPath(filePath);
   const url = rawFileUrl(filePath, { refresh });
   const name = filePath.split('/').pop() ?? filePath;
+  const ext = name.split('.').pop()?.toUpperCase() ?? '';
 
   if (kind === 'image') {
     return (
-      <div className="binary-view binary-view--image">
-        <DocumentActions filePath={filePath} refresh={refresh} />
-        <img src={url} alt={name} className="binary-view__image" loading="lazy" />
+      <div className="image-view">
+        <img src={url} alt={name} className="image-view__img" />
       </div>
     );
   }
 
   if (kind === 'pdf') {
     return (
-      <div className="binary-view binary-view--pdf">
-        <DocumentActions filePath={filePath} refresh={refresh} />
-        <Suspense fallback={<p className="empty-state">Loading PDF viewer…</p>}>
-          <PdfViewer url={url} />
-        </Suspense>
-      </div>
+      <Suspense
+        fallback={
+          <div className="pdf">
+            <div className="pdf__desk">
+              <div className="pdf__page pdf__page--skeleton" style={{ width: 'min(880px, 100% - 32px)', aspectRatio: '1 / 1.414' }} />
+            </div>
+          </div>
+        }
+      >
+        <PdfViewer url={url} onRetry={onRetry} />
+      </Suspense>
     );
   }
 
   return (
-    <div className="binary-view binary-view--card">
-      <div className="file-card">
-        <div className="file-card__icon" aria-hidden>
-          {kindIcon(kind)}
-        </div>
-        <div className="file-card__body">
-          <h2 className="file-card__title">{name}</h2>
-          <p className="file-card__meta">{kind.replace(/^\w/, (c) => c.toUpperCase())} file</p>
-        </div>
-        <DocumentActions filePath={filePath} refresh={refresh} className="file-card__actions" />
-      </div>
+    <div className="binary-view">
+      <EmptyState
+        icon={kindIcon(kind)}
+        title={`${ext} file${size ? ` · ${formatFileSize(size)}` : ''}`}
+        action={
+          <div className="btn-row">
+            <a className="btn btn--primary" href={rawFileUrl(filePath, { refresh, download: true })} download>
+              <Download size={15} strokeWidth={2} /> Download
+            </a>
+            <a className="btn" href={url} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={15} strokeWidth={2} /> Open
+            </a>
+          </div>
+        }
+      >
+        This file type can’t be previewed here. Download it or open it in a new tab.
+      </EmptyState>
     </div>
   );
 }
