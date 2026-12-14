@@ -4,7 +4,7 @@ import { PaneContext } from './PaneContext';
 
 const SPINE = 44;
 const TWO_PANE_MIN = 1240;
-const EXIT_MS = 420;
+const EXIT_MS = 460;
 
 export interface PaneMeta {
   title: string;
@@ -47,8 +47,8 @@ function computeLayouts(items: string[], focus: number, W: number, desktop: bool
       out[p] = {
         role,
         tf,
-        from: 'translate3d(0, 105%, 0) scale(1)',
-        exit: 'translate3d(0, 105%, 0) scale(1)',
+        from: `translate3d(0, ${top + 56}px, 0) scale(0.985)`,
+        exit: `translate3d(0, ${top + 64}px, 0) scale(0.985)`,
         width: '100%',
         z: i + 1,
         dim: role === 'behind' ? (d === 1 ? 0.28 : 0.5) : 0,
@@ -86,8 +86,8 @@ function computeLayouts(items: string[], focus: number, W: number, desktop: bool
     out[p] = {
       role,
       tf: `translate3d(${x}px, 0, 0)`,
-      from: `translate3d(${W}px, 0, 0)`,
-      exit: `translate3d(${W}px, 0, 0)`,
+      from: `translate3d(${x + 40}px, 0, 0)`,
+      exit: `translate3d(${x + 32}px, 0, 0)`,
       width: `${w}px`,
       z: i + 1,
       dim: 0,
@@ -148,7 +148,7 @@ export function StackView({ items, focus, hash, meta, onFocus, onBack, onOpen, o
   // Panes that were just removed stay mounted for the exit animation.
   const itemsKey = items.join('\n');
   const lastRef = useRef({ items, layouts });
-  const dragRef = useRef<{ path: string } | null>(null);
+  const dragRef = useRef<{ path: string; tf: string; exit: string } | null>(null);
   const [ghostState, setGhostState] = useState<{ key: string; ghosts: Record<string, Layout> }>({ key: itemsKey, ghosts: {} });
   if (ghostState.key !== itemsKey) {
     const next = { ...ghostState.ghosts };
@@ -168,7 +168,7 @@ export function StackView({ items, focus, hash, meta, onFocus, onBack, onOpen, o
   });
   useEffect(() => {
     if (!ghostCount) return;
-    const t = setTimeout(() => setGhostState((s) => ({ ...s, ghosts: {} })), EXIT_MS);
+    const t = setTimeout(() => { setGhostState((s) => ({ ...s, ghosts: {} })); dragRef.current = null; }, EXIT_MS);
     return () => clearTimeout(t);
   }, [ghostCount, ghostState.key]);
 
@@ -245,18 +245,27 @@ export function StackView({ items, focus, hash, meta, onFocus, onBack, onOpen, o
       const dist = mode === 'x' ? dx : dy;
       const v = dist / Math.max(1, performance.now() - t);
       const commit = !cancelled && (dist > 90 || (dist > 40 && v > 0.45));
-      pane.style.transition = 'transform 0.32s cubic-bezier(0.32, 0.72, 0, 1)';
+      pane.style.transition = '';
       if (commit) {
-        pane.style.transform = mode === 'x' ? 'translate3d(105%, 16px, 0)' : 'translate3d(0, 105%, 0)';
-        dragRef.current = { path: pane.dataset.pane ?? '' };
+        dragRef.current = {
+          path: pane.dataset.pane ?? '',
+          tf: mode === 'x' ? `translate3d(${dx}px, 16px, 0)` : `translate3d(0, ${16 + dy}px, 0)`,
+          // Keep going the way the finger was moving, so the card never slides back.
+          exit:
+            mode === 'x'
+              ? `translate3d(${Math.round(dx + Math.max(120, pane.clientWidth * 0.45))}px, 16px, 0) scale(0.985)`
+              : `translate3d(0, ${Math.round(16 + dy + 140)}px, 0) scale(0.985)`,
+        };
         stateRef.current.onBack();
       } else {
+        // Settle back with the same soft curve as the rest of the stack (no snap).
+        pane.style.transition = 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)';
         pane.style.transform = 'translate3d(0, 16px, 0)';
       }
       setTimeout(() => {
         pane.style.transition = '';
-        pane.style.transform = '';
-      }, 360);
+        if (!commit) pane.style.transform = '';
+      }, 420);
       g = null;
     };
     const onEnd = () => finish(false);
@@ -278,6 +287,7 @@ export function StackView({ items, focus, hash, meta, onFocus, onBack, onOpen, o
       const index = items.indexOf(path);
       const ghost = path in ghosts;
       const layout = ghost ? ghosts[path]! : layouts[path];
+      const drag = ghost && dragRef.current?.path === path ? dragRef.current : null;
       if (!layout) return null;
       const m = meta(path);
       const Icon = m.icon;
@@ -287,6 +297,7 @@ export function StackView({ items, focus, hash, meta, onFocus, onBack, onOpen, o
         '--tf': layout.tf,
         '--tf-from': layout.from,
         '--tf-exit': layout.exit,
+        ...(drag ? { '--tf-exit-from': drag.tf, '--tf-exit': drag.exit } : {}),
         '--dim': layout.dim,
         width: layout.width,
         zIndex: layout.z,
@@ -295,6 +306,7 @@ export function StackView({ items, focus, hash, meta, onFocus, onBack, onOpen, o
         'pane',
         bornRef.current.get(path) ? 'pane--enter' : '',
         ghost ? 'pane--exit' : '',
+        drag ? 'pane--exit-drag' : '',
         items.length > 1 && isFocus && desktop ? 'pane--marked' : '',
       ]
         .filter(Boolean)
