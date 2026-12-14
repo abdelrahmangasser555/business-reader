@@ -5,10 +5,13 @@ let mermaidInitialized = false;
 
 function initMermaid() {
   if (mermaidInitialized) return;
+  const themeId = document.documentElement.dataset.theme ?? '';
+  const dark =
+    themeId.includes('dark') || themeId === 'high-contrast' || themeId === 'sketch-dark';
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
-    theme: document.documentElement.dataset.theme?.includes('dark') ? 'dark' : 'default',
+    theme: dark ? 'dark' : 'neutral',
   });
   mermaidInitialized = true;
 }

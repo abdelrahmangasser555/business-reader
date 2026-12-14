@@ -47,7 +47,8 @@ Vercel automatically serves:
 
 - Static assets from `dist`
 - `api/tree.ts` → `GET /api/tree`
-- `api/file.ts` → `GET /api/file?path=...`
+- `api/file.ts` → `GET /api/file?path=...` (markdown JSON)
+- `api/raw.ts` → `GET /api/raw?path=...` (binary inline stream)
 
 ## API (used by the app)
 

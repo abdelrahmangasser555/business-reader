@@ -1,7 +1,15 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { fetchMarkdownFile, fetchMarkdownTree } from './lib/github-client.ts'
+import { fetchMarkdownFile, fetchRawFile, fetchRepositoryTree } from './lib/github-client.ts'
+import {
+  DEMO_MARKDOWN,
+  DEMO_MARKDOWN_PATH,
+  DEMO_PDF_PATH,
+  DEMO_TREE,
+  demoPdfBytes,
+  isDemoMode,
+} from './lib/demo-fixtures.ts'
 
 function apiDevPlugin(env: Record<string, string>): Plugin {
   return {
@@ -26,20 +34,76 @@ function apiDevPlugin(env: Record<string, string>): Plugin {
         const sendJson = (status: number, body: unknown) => {
           res.statusCode = status
           res.setHeader('Content-Type', 'application/json')
-          res.setHeader('Cache-Control', 'public, max-age=60')
+          res.setHeader('Cache-Control', 'private, max-age=60')
           res.end(JSON.stringify(body))
         }
 
+        const path = url.searchParams.get('path')
+
+        const demo = isDemoMode(processEnv)
+
         try {
           if (url.pathname === '/api/tree') {
-            const data = await fetchMarkdownTree(forceRefresh, processEnv)
+            if (demo) {
+              return sendJson(200, {
+                tree: DEMO_TREE,
+                paths: [DEMO_MARKDOWN_PATH, DEMO_PDF_PATH],
+                fetchedAt: new Date().toISOString(),
+              })
+            }
+            const data = await fetchRepositoryTree(forceRefresh, processEnv)
             return sendJson(200, data)
           }
           if (url.pathname === '/api/file') {
-            const path = url.searchParams.get('path')
             if (!path) return sendJson(400, { error: 'Query parameter "path" is required' })
+            if (demo && path === DEMO_MARKDOWN_PATH) {
+              return sendJson(200, {
+                path,
+                content: DEMO_MARKDOWN,
+                fetchedAt: new Date().toISOString(),
+              })
+            }
+            if (demo) return sendJson(404, { error: 'Demo: only demo markdown is available' })
+            const raw = url.searchParams.get('raw') === '1' || url.searchParams.get('raw') === 'true'
+            if (raw) {
+              const data = await fetchRawFile(path, forceRefresh, processEnv)
+              const filename = data.path.split('/').pop() ?? 'file'
+              const download = url.searchParams.get('download') === '1'
+              res.statusCode = 200
+              res.setHeader('Content-Type', data.contentType)
+              res.setHeader(
+                'Content-Disposition',
+                download ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`,
+              )
+              res.setHeader('Cache-Control', 'private, max-age=60')
+              return res.end(data.bytes)
+            }
             const data = await fetchMarkdownFile(path, forceRefresh, processEnv)
             return sendJson(200, data)
+          }
+          if (url.pathname === '/api/raw') {
+            if (!path) return sendJson(400, { error: 'Query parameter "path" is required' })
+            if (demo && path === DEMO_PDF_PATH) {
+              const bytes = demoPdfBytes()
+              const filename = path.split('/').pop() ?? 'file'
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'application/pdf')
+              res.setHeader('Content-Disposition', `inline; filename="${filename}"`)
+              res.setHeader('Cache-Control', 'private, max-age=60')
+              return res.end(bytes)
+            }
+            if (demo) return sendJson(404, { error: 'Demo: PDF fixture only' })
+            const data = await fetchRawFile(path, forceRefresh, processEnv)
+            const filename = data.path.split('/').pop() ?? 'file'
+            const download = url.searchParams.get('download') === '1'
+            res.statusCode = 200
+            res.setHeader('Content-Type', data.contentType)
+            res.setHeader(
+              'Content-Disposition',
+              download ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`,
+            )
+            res.setHeader('Cache-Control', 'private, max-age=60')
+            return res.end(data.bytes)
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Unknown error'
@@ -65,9 +129,9 @@ export default defineConfig(({ mode }) => {
         manifest: {
           name: 'Business Reader',
           short_name: 'Business',
-          description: 'Sketch-style markdown reader for your business knowledge base',
-          theme_color: '#f5f0e8',
-          background_color: '#f5f0e8',
+          description: 'Markdown and documents reader for your business knowledge base',
+          theme_color: '#f7f7f7',
+          background_color: '#f7f7f7',
           display: 'standalone',
           start_url: '/',
           icons: [
@@ -81,21 +145,30 @@ export default defineConfig(({ mode }) => {
           navigateFallback: '/index.html',
           runtimeCaching: [
             {
-              urlPattern: ({ url }) => url.pathname.startsWith('/api/file'),
-              handler: 'StaleWhileRevalidate',
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/api/raw') ||
+                (url.pathname.startsWith('/api/file') && url.search.includes('raw=1')),
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/api/file') && !url.search.includes('raw=1'),
+              handler: 'NetworkFirst',
               options: {
-                cacheName: 'markdown-files-api',
-                expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 14 },
-                cacheableResponse: { statuses: [0, 200] },
+                cacheName: 'api-file-json',
+                networkTimeoutSeconds: 10,
+                expiration: { maxEntries: 40, maxAgeSeconds: 60 },
+                cacheableResponse: { statuses: [200] },
               },
             },
             {
               urlPattern: ({ url }) => url.pathname === '/api/tree',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'markdown-tree-api',
+                cacheName: 'api-tree',
                 networkTimeoutSeconds: 10,
-                expiration: { maxEntries: 5, maxAgeSeconds: 120 },
+                expiration: { maxEntries: 5, maxAgeSeconds: 60 },
+                cacheableResponse: { statuses: [200] },
               },
             },
           ],
@@ -104,6 +177,9 @@ export default defineConfig(({ mode }) => {
     ],
     server: {
       port: 5173,
+    },
+    optimizeDeps: {
+      include: ['pdfjs-dist'],
     },
   }
 })

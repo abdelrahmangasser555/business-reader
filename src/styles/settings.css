@@ -1,20 +1,31 @@
 .settings-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.32);
   z-index: 40;
   display: flex;
   justify-content: flex-end;
+  animation: backdrop-in 0.2s ease;
 }
 
 .settings-panel {
   width: min(100%, 380px);
   height: 100%;
   background: var(--bg-panel);
-  border-left: 2px solid var(--border-sketch);
+  border-left: 1px solid var(--border);
   overflow: auto;
   padding: 0 0 1.5rem;
   box-shadow: var(--shadow-paper);
+  animation: panel-in 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 .settings-panel__header {
@@ -22,28 +33,35 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem 0.85rem;
-  border-bottom: 2px solid var(--border-sketch);
+  border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  background: var(--bg-panel);
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  backdrop-filter: blur(12px);
   z-index: 1;
 }
 
 .settings-panel__header h2 {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 1.35rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .settings-section {
   padding: 0.85rem;
-  border-bottom: 1px dashed color-mix(in srgb, var(--border-sketch) 40%, transparent);
+  border-bottom: 1px solid var(--border);
 }
 
 .settings-section h3 {
   margin: 0 0 0.55rem;
-  font-size: 0.95rem;
-  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
 }
 
 .settings-chips {
@@ -66,10 +84,10 @@
 }
 
 .settings-label select {
-  padding: 0.4rem 0.5rem;
-  border: 2px solid var(--border-sketch);
-  border-radius: 8px;
-  background: var(--bg-paper);
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
   color: var(--ink);
 }
 
@@ -82,4 +100,11 @@
 
 .settings-panel__footer {
   padding: 0.85rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel,
+  .settings-overlay {
+    animation: none;
+  }
 }

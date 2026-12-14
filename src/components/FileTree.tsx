@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
 import type { TreeNode } from '../types/tree';
 import { pathToUrl } from '../lib/paths';
-import { FileIcon, FolderIcon } from './Icons';
+import { formatFileSize } from '../lib/fileKinds';
+import { FileTreeIcon, FolderTreeIcon, TreeChevron } from './TreeIcons';
 
 interface FileTreeProps {
   tree: TreeNode[];
@@ -9,6 +11,16 @@ interface FileTreeProps {
   search: string;
   onSearchChange: (v: string) => void;
   onSelectFile: (path: string) => void;
+}
+
+function parentPaths(filePath: string): string[] {
+  const parts = filePath.split('/');
+  if (parts.length <= 1) return [];
+  const out: string[] = [];
+  for (let i = 1; i < parts.length; i++) {
+    out.push(parts.slice(0, i).join('/'));
+  }
+  return out;
 }
 
 function matchesSearch(node: TreeNode, query: string): boolean {
@@ -41,32 +53,37 @@ function TreeNodeRow({
   const isDir = node.type === 'dir';
   const isOpen = expanded.has(node.path) || Boolean(search);
   const isActive = node.path === activePath;
+  const pad = 0.45 + depth * 0.55;
 
   return (
-    <li className="file-tree__item">
+    <li className={`file-tree__item${isDir && isOpen ? ' file-tree__item--open' : ''}`}>
       {isDir ? (
         <button
           type="button"
           className="file-tree__row"
-          style={{ paddingLeft: `${0.5 + depth * 0.65}rem` }}
+          style={{ paddingLeft: `${pad}rem` }}
           onClick={() => toggle(node.path)}
           aria-expanded={isOpen}
         >
-          <FolderIcon />
+          <TreeChevron open={isOpen} />
+          <FolderTreeIcon name={node.name} open={isOpen} />
           <span className="file-tree__label">{node.name}</span>
         </button>
       ) : (
         <a
           href={pathToUrl(node.path)}
           className={`file-tree__row${isActive ? ' active' : ''}`}
-          style={{ paddingLeft: `${0.5 + depth * 0.65}rem` }}
+          style={{ paddingLeft: `${pad + 0.95}rem` }}
           onClick={(e) => {
             e.preventDefault();
             onSelectFile(node.path);
           }}
         >
-          <FileIcon />
+          <FileTreeIcon path={node.path} />
           <span className="file-tree__label">{node.name}</span>
+          {node.size != null && (
+            <span className="file-tree__size">{formatFileSize(node.size)}</span>
+          )}
         </a>
       )}
       {isDir && isOpen && node.children && (
@@ -98,6 +115,17 @@ export function FileTree({
 }: FileTreeProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
+  useEffect(() => {
+    if (!activePath) return;
+    const parents = parentPaths(activePath);
+    if (parents.length === 0) return;
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      for (const p of parents) next.add(p);
+      return next;
+    });
+  }, [activePath]);
+
   const toggle = (path: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -112,6 +140,7 @@ export function FileTree({
   return (
     <div className="file-tree">
       <div className="file-tree__search-wrap">
+        <Search size={16} className="file-tree__search-icon" aria-hidden />
         <input
           type="search"
           className="file-tree__search"
@@ -121,7 +150,7 @@ export function FileTree({
           aria-label="Search files by name"
         />
       </div>
-      <nav className="file-tree__nav" aria-label="Markdown files">
+      <nav className="file-tree__nav" aria-label="Repository files">
         <ul className="file-tree__root">
           {filteredTree.map((node) => (
             <TreeNodeRow
