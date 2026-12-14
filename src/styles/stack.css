@@ -1,0 +1,431 @@
+/* ---------- Stacked pages ---------- */
+
+.stack {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-desk);
+  isolation: isolate;
+}
+
+.pane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: var(--bg-app);
+  transform: var(--tf);
+  transform-origin: 50% 0;
+  will-change: transform;
+  transition:
+    transform 0.46s var(--ease),
+    opacity 0.3s ease;
+  backface-visibility: hidden;
+}
+
+.pane::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--dim, 0);
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  border-radius: inherit;
+  z-index: 3;
+}
+
+.pane__body {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.25s ease;
+}
+
+.pane__scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  container-name: pane;
+  outline: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pane__scroll:focus-visible {
+  outline: none;
+}
+
+.pane--enter {
+  animation: pane-in 0.46s var(--ease) backwards;
+}
+
+@keyframes pane-in {
+  from {
+    transform: var(--tf-from);
+  }
+}
+
+.pane--exit {
+  pointer-events: none;
+  transform: var(--tf-exit);
+  opacity: 0;
+  transition:
+    transform 0.4s var(--ease),
+    opacity 0.34s ease 0.06s;
+}
+
+/* Spine (collapsed pane) */
+.pane__spine {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 44px;
+  z-index: 2;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0 1rem;
+  border: 0;
+  background: var(--bg-sidebar);
+  color: var(--ink-2);
+  text-align: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pane__spine:hover {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+.pane__spine-icon {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+
+.pane__spine:hover .pane__spine-icon {
+  color: var(--ink);
+}
+
+.pane__spine-title {
+  writing-mode: vertical-rl;
+  flex: 1;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  color: inherit;
+}
+
+.pane__spine-num {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Desktop: horizontal panes */
+.stack[data-mode='desktop'] .pane {
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 36px -26px rgba(0, 0, 0, 0.34);
+}
+
+.stack[data-mode='desktop'] .pane[data-root='true'] {
+  border-left: 0;
+  box-shadow: none;
+}
+
+.stack[data-mode='desktop'] .pane[data-role='spine'] .pane__spine {
+  display: flex;
+}
+
+.stack[data-mode='desktop'] .pane[data-role='spine'] .pane__body {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The pane you are reading carries a thin ink line, like an active tab. */
+.pane--marked::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--ink);
+  z-index: 4;
+  animation: marker-in 0.5s var(--ease) 0.15s backwards;
+  transform-origin: left;
+}
+
+@keyframes marker-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.stack[data-mode='desktop'] .pane[data-role='prev'] .pane__scroll {
+  background: color-mix(in srgb, var(--bg-app) 94%, var(--ink));
+}
+
+/* Mobile: card stack */
+.stack[data-mode='mobile'] .pane {
+  box-shadow: 0 -10px 30px -12px rgba(0, 0, 0, 0.35);
+  touch-action: pan-y pinch-zoom;
+}
+
+.stack[data-mode='mobile'] .pane:not([data-root='true']) {
+  height: calc(100% - 16px);
+  border-radius: 18px 18px 0 0;
+  overflow: hidden;
+}
+
+.stack[data-mode='mobile'] .pane[data-root='true'] {
+  overflow: hidden;
+}
+
+.stack[data-mode='mobile'] .pane[data-role='behind'] {
+  border-radius: 14px;
+}
+
+.stack[data-mode='mobile'] .pane[data-role='behind'] .pane__body {
+  pointer-events: none;
+}
+
+.stack[data-mode='mobile'] .pane[data-role='behind'] .pane__spine {
+  display: block;
+  width: auto;
+  right: 0;
+  height: 100%;
+  background: transparent;
+  opacity: 0;
+}
+
+.stack[data-mode='mobile'] .pane[data-role='behind'] .pane__spine > * {
+  display: none;
+}
+
+.stack[data-mode='mobile'] .pane[data-role='ahead'] {
+  pointer-events: none;
+}
+
+/* Grabber on stacked cards */
+.stack[data-mode='mobile'] .pane:not([data-root='true'])[data-role='focus'] .pane__body::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 99px;
+  background: var(--line-2);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.stack[data-mode='mobile'] .pane:not([data-root='true']) .pane__scroll {
+  padding-top: 8px;
+}
+
+/* ---------- Stack controls ---------- */
+
+.stackpill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 3px;
+  margin-right: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--bg-raised);
+  animation: pop-in 0.25s var(--ease-out) both;
+}
+
+.stackpill__btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.stackpill__btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.stackpill__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stackpill__btn--close {
+  margin-left: 2px;
+  border-left: 1px solid var(--line);
+  border-radius: 0 50% 50% 0;
+  width: 26px;
+}
+
+.stackpill__pos {
+  padding: 0 0.35rem;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stackpill__pos strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.topbar__pos {
+  margin-left: 0.5rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stackchips {
+  display: none;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding: 0.4rem 0.4rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-app);
+}
+
+.stackchips__row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  padding: 2px 0.25rem;
+}
+
+.stackchips__row::-webkit-scrollbar {
+  display: none;
+}
+
+.stackchips__back {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.stackchips__pos {
+  flex-shrink: 0;
+  padding: 0 0.4rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stackchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 30px;
+  max-width: 11rem;
+  padding: 0 0.7rem;
+  flex-shrink: 0;
+  scroll-snap-align: center;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.stackchip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stackchip svg {
+  flex-shrink: 0;
+}
+
+.stackchip[aria-current='page'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+@media (max-width: 1023px) {
+  .stackchips {
+    display: flex;
+  }
+
+  .stackpill {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .topbar__pos {
+    display: none;
+  }
+}
+
+/* ---------- Reduced motion: fades only ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pane,
+  .pane--enter,
+  .pane--exit {
+    transition: opacity 0.16s linear !important;
+    animation-name: pane-fade !important;
+    animation-duration: 0.16s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .pane--exit {
+    transform: var(--tf) !important;
+    transition: opacity 0.16s linear !important;
+  }
+
+  .pane--marked::before {
+    animation: none !important;
+  }
+}
+
+@keyframes pane-fade {
+  from {
+    opacity: 0;
+  }
+}

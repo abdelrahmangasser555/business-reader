@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { usePaneOptional } from './PaneContext';
+import { scrollToIn } from '../lib/stack';
 
 interface TocItem {
   id: string;
@@ -8,12 +10,15 @@ interface TocItem {
 
 /** "On this page" rail built from the rendered article (h2/h3) with scroll-spy. */
 export function Toc({ contentKey }: { contentKey: string }) {
+  const pane = usePaneOptional();
   const [items, setItems] = useState<TocItem[]>([]);
   const [active, setActive] = useState<string>('');
 
   useEffect(() => {
     const t = setTimeout(() => {
-      const nodes = Array.from(document.querySelectorAll<HTMLElement>('.markdown-body h2[id], .markdown-body h3[id]'));
+      const scope: ParentNode = pane?.paneRef.current ?? document;
+      const root = pane?.paneRef.current?.querySelector<HTMLElement>('.pane__scroll') ?? null;
+      const nodes = Array.from(scope.querySelectorAll<HTMLElement>('.markdown-body h2[id], .markdown-body h3[id]'));
       setItems(
         nodes.map((n) => ({
           id: n.id,
@@ -26,7 +31,7 @@ export function Toc({ contentKey }: { contentKey: string }) {
           const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
           if (visible[0]) setActive(visible[0].target.id);
         },
-        { rootMargin: '-72px 0px -65% 0px' },
+        { root, rootMargin: '-24px 0px -65% 0px' },
       );
       nodes.forEach((n) => io.observe(n));
       cleanup = () => io.disconnect();
@@ -36,6 +41,7 @@ export function Toc({ contentKey }: { contentKey: string }) {
       clearTimeout(t);
       cleanup();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentKey]);
 
   if (items.length < 2) return null;
@@ -50,8 +56,10 @@ export function Toc({ contentKey }: { contentKey: string }) {
               href={`#${it.id}`}
               onClick={(e) => {
                 e.preventDefault();
-                document.getElementById(it.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                history.replaceState(null, '', `#${it.id}`);
+                const el = pane?.paneRef.current?.querySelector<HTMLElement>('#' + CSS.escape(it.id));
+                const scroller = pane?.paneRef.current?.querySelector<HTMLElement>('.pane__scroll');
+                if (el && scroller) scrollToIn(scroller, el);
+                pane?.replaceHash(it.id);
                 setActive(it.id);
               }}
             >
