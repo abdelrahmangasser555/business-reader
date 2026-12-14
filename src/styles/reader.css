@@ -352,7 +352,7 @@
   display: none;
 }
 
-@media (min-width: 1360px) {
+@container pane (min-width: 1040px) {
   .reading {
     grid-template-columns: minmax(0, calc(var(--content-width, 42rem) + var(--sheet-pad-x) * 2)) 200px;
     margin-left: 200px;
@@ -521,7 +521,7 @@
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.022em;
-  scroll-margin-top: calc(var(--topbar-h) + 1.25rem);
+  scroll-margin-top: 1.5rem;
   text-wrap: balance;
   color: var(--ink);
 }
@@ -1058,8 +1058,8 @@
 
 .toc {
   position: sticky;
-  top: calc(var(--topbar-h) + 2rem);
-  max-height: calc(100dvh - var(--topbar-h) - 4rem);
+  top: 2rem;
+  max-height: calc(100% - 4rem);
   overflow-y: auto;
   font-size: 12.5px;
   padding-top: 0.5rem;
@@ -1112,7 +1112,7 @@
   position: relative;
   background: var(--bg-desk);
   border-top: 1px solid var(--line);
-  min-height: calc(100dvh - var(--topbar-h) - 10rem);
+  min-height: calc(100% - 10rem);
 }
 
 .pdf__desk {
@@ -1283,7 +1283,7 @@
 
 /* ---------- Mobile ---------- */
 
-@media (max-width: 720px) {
+@container pane (max-width: 720px) {
   .view {
     padding-top: 1.5rem;
   }

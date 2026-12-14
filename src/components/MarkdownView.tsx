@@ -3,11 +3,12 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import { useNavigate } from 'react-router-dom';
+import { usePaneOptional } from './PaneContext';
 import { Link2 } from 'lucide-react';
 import { MermaidBlock } from './MermaidBlock';
 import { CodeBlock } from './CodeBlock';
 import { pathToUrl, resolveMarkdownHref, isReadableFilePath, slugifyHeading } from '../lib/paths';
+import { scrollToIn } from '../lib/stack';
 import { rawFileUrl } from '../lib/rawUrl';
 
 const sanitizeSchema = {
@@ -82,13 +83,17 @@ function makeHeading(Tag: 'h1' | 'h2' | 'h3' | 'h4') {
 }
 
 export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
-  const navigate = useNavigate();
+  const pane = usePaneOptional();
   const { entries, body } = useMemo(() => splitFrontmatter(content), [content]);
 
   useEffect(() => {
     if (!hash) return;
-    const el = document.getElementById(hash);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const scope = pane?.paneRef.current ?? document;
+    const el = scope.querySelector<HTMLElement>('#' + CSS.escape(hash));
+    const scroller = pane?.paneRef.current?.querySelector<HTMLElement>('.pane__scroll');
+    if (el && scroller) scrollToIn(scroller, el);
+    else el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, hash]);
 
   const components = useMemo<Components>(
@@ -100,9 +105,11 @@ export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
               href={href}
               onClick={(e) => {
                 e.preventDefault();
-                const el = document.getElementById(href.slice(1));
-                el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                history.replaceState(null, '', href);
+                const id = href.slice(1);
+                const scroller = pane?.paneRef.current?.querySelector<HTMLElement>('.pane__scroll');
+                const el = (pane?.paneRef.current ?? document).querySelector<HTMLElement>('#' + CSS.escape(id));
+                if (el && scroller) scrollToIn(scroller, el);
+                pane?.replaceHash(id);
               }}
               {...props}
             >
@@ -113,14 +120,16 @@ export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
         const resolved = href ? resolveMarkdownHref(filePath, href) : null;
         if (resolved) {
           const isFile = isReadableFilePath(resolved.path);
-          const url = (resolved.path ? pathToUrl(resolved.path.replace(/\/$/, '')) : '/') + (resolved.hash ? `#${resolved.hash}` : '');
+          const target = resolved.path.replace(/\/$/, '');
+          const url = (target ? pathToUrl(target) : '/') + (resolved.hash ? `#${resolved.hash}` : '');
           return (
             <a
               href={url}
               className={isFile && !/\.md$/i.test(resolved.path) ? 'file-link' : undefined}
               onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                 e.preventDefault();
-                navigate(url);
+                pane?.open(target, resolved.hash);
               }}
               {...props}
             >
@@ -173,7 +182,7 @@ export function MarkdownView({ content, filePath, hash }: MarkdownViewProps) {
         return <pre>{children}</pre>;
       },
     }),
-    [filePath, navigate],
+    [filePath, pane],
   );
 
   return (

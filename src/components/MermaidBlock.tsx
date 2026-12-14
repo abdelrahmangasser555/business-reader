@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Maximize2, X } from 'lucide-react';
 import { useSettings } from '../hooks/useSettings';
 
@@ -125,13 +126,15 @@ export function MermaidBlock({ code }: { code: string }) {
           <Maximize2 size={14} strokeWidth={2} />
         </button>
       )}
-      {expanded && svg && (
+      {expanded && svg && createPortal(
+
         <div className="lightbox" role="dialog" aria-modal="true" aria-label="Diagram" onClick={() => setExpanded(false)}>
           <button type="button" className="lightbox__close icon-btn" aria-label="Close" onClick={() => setExpanded(false)}>
             <X size={18} />
           </button>
           <div className="lightbox__body diagram__svg" onClick={(e) => e.stopPropagation()} dangerouslySetInnerHTML={{ __html: svg }} />
-        </div>
+        </div>,
+        document.body,
       )}
     </figure>
   );

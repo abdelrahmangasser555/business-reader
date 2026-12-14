@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { House, Menu, Moon, PanelLeftClose, RefreshCw, Search, Settings2, Sun, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import { Folder, House, Menu, Moon, PanelLeftClose, RefreshCw, Search, Settings2, Sun, Wallet } from 'lucide-react';
 import { FileTree } from './components/FileTree';
 import { Breadcrumbs } from './components/Breadcrumbs';
 import { SettingsPanel } from './components/SettingsPanel';
 import { CommandPalette } from './components/CommandPalette';
-import { ErrorState, SkeletonRows, StatusBadge } from './components/States';
-import { HomeView } from './views/HomeView';
-import { FolderView } from './views/FolderView';
-import { FileView } from './views/FileView';
+import { SkeletonRows, StatusBadge } from './components/States';
+import { StackView, type PaneMeta } from './components/StackView';
+import { StackChips, StackPill } from './components/StackNav';
+import { PaneContent } from './components/PaneContent';
+import { BUSINESS_ICONS, fileIconFor, folderIconFor } from './components/TreeIcons';
 import { fetchTree } from './lib/api';
-import { normalizePath, pathToUrl, urlToPath } from './lib/paths';
+import { pathToUrl } from './lib/paths';
 import { findNode, prettyName } from './lib/tree';
 import { businessOf } from './lib/business';
 import { relativeTime } from './lib/format';
 import { useSettings } from './hooks/useSettings';
+import { useStack } from './hooks/useStack';
 import type { TreeNode } from './types/tree';
 
 interface ShellProps {
@@ -27,59 +29,74 @@ interface ShellProps {
   onRetryTree: () => void;
 }
 
-function useCurrentPath(): { path: string; hash: string } {
-  const { '*': splat } = useParams();
-  const location = useLocation();
-  return {
-    path: normalizePath(splat ? urlToPath(splat) : '').replace(/\/$/, ''),
-    hash: location.hash.replace(/^#/, ''),
-  };
-}
-
 function Shell({ tree, treeLoading, treeError, fetchedAt, refreshKey, onRefresh, onRetryTree }: ShellProps) {
-  const { path, hash } = useCurrentPath();
-  const navigate = useNavigate();
+  const stack = useStack();
+  const { items, focus, hash } = stack;
+  const path = items[focus] ?? '';
   const { dark, toggleDark } = useSettings();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const node = useMemo(() => findNode(tree, path), [tree, path]);
-  const last = path.split('/').pop() ?? '';
-  const looksLikeFile = /\.[a-z0-9]{1,5}$/i.test(last);
-  const isDir = node ? node.type === 'dir' : !looksLikeFile;
-  const exists = tree.length === 0 ? null : Boolean(node);
-
+  /** Sidebar, search and home start a fresh stack. */
   const open = useCallback(
     (p: string) => {
       setDrawerOpen(false);
-      navigate(p ? pathToUrl(p) : '/');
+      stack.root(p);
     },
-    [navigate],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stack.root],
   );
 
-  useEffect(() => {
-    if (!hash) window.scrollTo({ top: 0 });
-  }, [path, hash]);
+  const meta = useCallback(
+    (p: string): PaneMeta => {
+      if (!p) return { title: 'Home', icon: House };
+      const name = p.split('/').pop() ?? p;
+      const business = !p.includes('/') ? businessOf(p) : null;
+      if (business) return { title: business.name, icon: BUSINESS_ICONS[business.id] };
+      if (/^readme\.md$/i.test(name) && p.includes('/')) {
+        const parent = p.split('/').slice(-2, -1)[0] ?? '';
+        const pb = businessOf(parent);
+        return { title: (pb ? pb.name : prettyName(parent)) + ' overview', icon: fileIconFor(p) };
+      }
+      const node = findNode(tree, p);
+      const isDir = node ? node.type === 'dir' : !/\.[a-z0-9]{1,5}$/i.test(name);
+      return isDir
+        ? { title: prettyName(name), icon: folderIconFor(name) ?? Folder }
+        : { title: prettyName(name), icon: fileIconFor(p) };
+    },
+    [tree],
+  );
 
+  const title = meta(path).title;
   useEffect(() => {
-    const business = businessOf(path);
-    const title = !path ? 'Business brain' : isDir && business && !path.includes('/') ? business.name : prettyName(last);
-    document.title = `${title} · Business Reader`;
-  }, [path, isDir, last]);
+    document.title = path ? `${title} · Business Reader` : 'Business brain · Business Reader';
+  }, [path, title]);
 
+  const live = useRef({ paletteOpen, settingsOpen, drawerOpen, stack });
+  live.current = { paletteOpen, settingsOpen, drawerOpen, stack };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      const l = live.current;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((o) => !o);
-      } else if (e.key === '/' && !typing) {
+      } else if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         setPaletteOpen(true);
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        l.stack.back();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        l.stack.forward();
       } else if (e.key === 'Escape') {
-        setDrawerOpen(false);
+        if (l.drawerOpen) setDrawerOpen(false);
+        else if (!l.paletteOpen && !l.settingsOpen && !typing && !document.querySelector('.lightbox') && l.stack.items.length > 1 && l.stack.focus > 0) {
+          l.stack.back();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -90,25 +107,16 @@ function Shell({ tree, treeLoading, treeError, fetchedAt, refreshKey, onRefresh,
     document.body.style.overflow = drawerOpen ? 'hidden' : '';
   }, [drawerOpen]);
 
-  const synced = relativeTime(fetchedAt);
-  const mobileTitle = !path ? 'Business brain' : isDir && !path.includes('/') ? (businessOf(path)?.name ?? path) : prettyName(last);
+  const renderPane = useCallback(
+    (p: string) => (
+      <PaneContent path={p} tree={tree} treeLoading={treeLoading} treeError={treeError} fetchedAt={fetchedAt} refreshKey={refreshKey} onRetryTree={onRetryTree} />
+    ),
+    [tree, treeLoading, treeError, fetchedAt, refreshKey, onRetryTree],
+  );
 
-  let content: React.ReactNode;
-  if (!path) {
-    content = <HomeView tree={tree} loading={treeLoading} fetchedAt={fetchedAt} refreshKey={refreshKey} onOpen={open} />;
-  } else if (isDir) {
-    content = node ? (
-      <FolderView node={node} refreshKey={refreshKey} onOpen={open} />
-    ) : treeError ? (
-      <div className="view"><ErrorState message={treeError} onRetry={onRetryTree} /></div>
-    ) : treeLoading ? (
-      <div className="view"><SkeletonRows rows={8} /></div>
-    ) : (
-      <div className="view"><ErrorState message={`No folder at ${path}`} /></div>
-    );
-  } else {
-    content = <FileView filePath={path} hash={hash} size={node?.size} refreshKey={refreshKey} exists={exists} />;
-  }
+  const onOpenFrom = useCallback((from: string, p: string, h?: string) => stack.push(from, p, h ?? ''), [stack.push]);
+  const synced = relativeTime(fetchedAt);
+  const stacked = items.length > 1;
 
   return (
     <div className={`shell${drawerOpen ? ' shell--drawer' : ''}`}>
@@ -183,10 +191,14 @@ function Shell({ tree, treeLoading, treeError, fetchedAt, refreshKey, onRefresh,
             <Menu size={19} strokeWidth={1.9} />
           </button>
           <div className="topbar__crumbs">
-            <Breadcrumbs filePath={path} onNavigate={open} />
+            <Breadcrumbs filePath={path} onNavigate={(p) => (p ? stack.push(path, p) : open(''))} />
           </div>
-          <p className="topbar__title">{mobileTitle}</p>
+          <p className="topbar__title">
+            {title}
+            {stacked && <span className="topbar__pos">{focus + 1}/{items.length}</span>}
+          </p>
           <div className="topbar__actions">
+            <StackPill index={focus} total={items.length} onBack={stack.back} onForward={stack.forward} onClose={stack.back} />
             <button type="button" className="icon-btn topbar__search" aria-label="Search" onClick={() => setPaletteOpen(true)}>
               <Search size={17} strokeWidth={1.9} />
             </button>
@@ -202,8 +214,20 @@ function Shell({ tree, treeLoading, treeError, fetchedAt, refreshKey, onRefresh,
           </div>
         </header>
 
-        <main className="content" key={path}>
-          {content}
+        <StackChips items={items} focus={focus} meta={meta} onFocus={stack.focusAt} onBack={stack.back} />
+
+        <main className="content">
+          <StackView
+            items={items}
+            focus={focus}
+            hash={hash}
+            meta={meta}
+            onFocus={stack.focusAt}
+            onBack={stack.back}
+            onOpen={onOpenFrom}
+            onReplaceHash={stack.replaceHash}
+            renderPane={renderPane}
+          />
         </main>
       </div>
 
@@ -256,8 +280,6 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Shell {...props} />} />
-      <Route path="/read/*" element={<Shell {...props} />} />
       <Route path="*" element={<Shell {...props} />} />
     </Routes>
   );
