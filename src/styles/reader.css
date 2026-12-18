@@ -947,30 +947,71 @@
   padding: 0;
 }
 
-/* Mermaid */
+/* Mermaid — Excalidraw-style hand-drawn sketches */
+:root {
+  --sketch-bg: #fdfcfa;
+  --sketch-dot: rgba(30, 30, 30, 0.11);
+  --sketch-border: rgba(30, 30, 30, 0.13);
+  --sketch-toolbar-bg: rgba(255, 253, 248, 0.9);
+}
+
+[data-theme='sepia'] {
+  --sketch-bg: #faf4e6;
+  --sketch-dot: rgba(58, 46, 31, 0.12);
+  --sketch-border: rgba(58, 46, 31, 0.16);
+  --sketch-toolbar-bg: rgba(251, 246, 234, 0.92);
+}
+
+[data-mode='dark'] {
+  --sketch-bg: #151820;
+  --sketch-dot: rgba(233, 236, 239, 0.09);
+  --sketch-border: rgba(233, 236, 239, 0.13);
+  --sketch-toolbar-bg: rgba(21, 24, 32, 0.88);
+}
+
 .diagram {
   position: relative;
   margin: 1.75em 0;
-  padding: 1.5rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-raised);
+  padding: 2.25rem 1.25rem 1.35rem;
+  border: 1px solid var(--sketch-border);
+  border-radius: 14px;
+  background-color: var(--sketch-bg);
+  background-image: radial-gradient(var(--sketch-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+  box-shadow: var(--shadow-1);
 }
 
-[data-paper='true'] .diagram {
-  background: transparent;
-  border-style: dashed;
-  border-color: var(--line-2);
+.diagram--error {
+  padding: 0;
+  background-image: none;
+  background-color: var(--code-bg);
+  overflow: hidden;
+}
+
+.diagram__error-banner {
+  padding: 0.45rem 0.9rem;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.diagram--error .code-block__pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .diagram__scroll {
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  padding: 0.25rem 0;
 }
 
 .diagram__scroll[data-overflow='true'] {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
 }
 
 .diagram__scroll[data-overflow='true'][data-end='true'] {
@@ -982,75 +1023,231 @@
   display: block;
   margin: 0 auto;
   height: auto;
+  font-family: var(--font-sketch) !important;
+}
+
+.diagram__svg .nodeLabel,
+.diagram__svg .cluster-label,
+.diagram__svg .edgeLabel,
+.diagram__svg text {
+  font-family: var(--font-sketch) !important;
+}
+
+.diagram__svg foreignObject {
+  overflow: visible;
+}
+
+.diagram__svg .cluster rect,
+.diagram__svg .cluster path {
+  stroke-dasharray: 6 5;
+  stroke-width: 1.5px;
+}
+
+.diagram__svg .edgeLabel rect,
+.diagram__svg .labelBkg {
+  background-color: var(--sketch-bg) !important;
+  fill: var(--sketch-bg) !important;
+  opacity: 0.92;
+  border-radius: 4px;
+}
+
+/* Semantic Excalidraw pastel classes — dark-mode adaptive overrides (Rough.js hachure + border) */
+[data-mode='dark'] .diagram__svg .sky .label-container path:first-child { stroke: rgba(56, 189, 248, 0.18) !important; fill: rgba(56, 189, 248, 0.12) !important; }
+[data-mode='dark'] .diagram__svg .sky .label-container path:last-child { stroke: #7dd3fc !important; fill: rgba(56, 189, 248, 0.14) !important; }
+
+[data-mode='dark'] .diagram__svg .mint .label-container path:first-child { stroke: rgba(74, 222, 128, 0.18) !important; fill: rgba(74, 222, 128, 0.11) !important; }
+[data-mode='dark'] .diagram__svg .mint .label-container path:last-child { stroke: #86efac !important; fill: rgba(74, 222, 128, 0.13) !important; }
+
+[data-mode='dark'] .diagram__svg .butter .label-container path:first-child { stroke: rgba(250, 204, 21, 0.18) !important; fill: rgba(250, 204, 21, 0.11) !important; }
+[data-mode='dark'] .diagram__svg .butter .label-container path:last-child { stroke: #fde047 !important; fill: rgba(250, 204, 21, 0.13) !important; }
+
+[data-mode='dark'] .diagram__svg .lavender .label-container path:first-child { stroke: rgba(167, 139, 250, 0.2) !important; fill: rgba(167, 139, 250, 0.13) !important; }
+[data-mode='dark'] .diagram__svg .lavender .label-container path:last-child { stroke: #c4b5fd !important; fill: rgba(167, 139, 250, 0.15) !important; }
+
+[data-mode='dark'] .diagram__svg .blush .label-container path:first-child { stroke: rgba(244, 114, 182, 0.19) !important; fill: rgba(244, 114, 182, 0.12) !important; }
+[data-mode='dark'] .diagram__svg .blush .label-container path:last-child { stroke: #f9a8d4 !important; fill: rgba(244, 114, 182, 0.14) !important; }
+
+[data-mode='dark'] .diagram__svg .peach .label-container path:first-child { stroke: rgba(251, 146, 60, 0.19) !important; fill: rgba(251, 146, 60, 0.12) !important; }
+[data-mode='dark'] .diagram__svg .peach .label-container path:last-child { stroke: #fdba74 !important; fill: rgba(251, 146, 60, 0.14) !important; }
+
+[data-mode='dark'] .diagram__svg .slate .label-container path:first-child { stroke: rgba(148, 163, 184, 0.18) !important; fill: rgba(148, 163, 184, 0.1) !important; }
+[data-mode='dark'] .diagram__svg .slate .label-container path:last-child { stroke: #94a3b8 !important; fill: rgba(148, 163, 184, 0.12) !important; }
+
+[data-mode='dark'] .diagram__svg .sky .nodeLabel,
+[data-mode='dark'] .diagram__svg .mint .nodeLabel,
+[data-mode='dark'] .diagram__svg .butter .nodeLabel,
+[data-mode='dark'] .diagram__svg .lavender .nodeLabel,
+[data-mode='dark'] .diagram__svg .blush .nodeLabel,
+[data-mode='dark'] .diagram__svg .peach .nodeLabel,
+[data-mode='dark'] .diagram__svg .slate .nodeLabel,
+[data-mode='dark'] .diagram__svg .sky span,
+[data-mode='dark'] .diagram__svg .mint span,
+[data-mode='dark'] .diagram__svg .butter span,
+[data-mode='dark'] .diagram__svg .lavender span,
+[data-mode='dark'] .diagram__svg .blush span,
+[data-mode='dark'] .diagram__svg .peach span,
+[data-mode='dark'] .diagram__svg .slate span,
+[data-mode='dark'] .diagram__svg .sky p,
+[data-mode='dark'] .diagram__svg .mint p,
+[data-mode='dark'] .diagram__svg .butter p,
+[data-mode='dark'] .diagram__svg .lavender p,
+[data-mode='dark'] .diagram__svg .blush p,
+[data-mode='dark'] .diagram__svg .peach p,
+[data-mode='dark'] .diagram__svg .slate p {
+  color: #f1f5f9 !important;
+  fill: #f1f5f9 !important;
 }
 
 .diagram__loading {
-  height: 160px;
+  height: 180px;
   border-radius: 8px;
   background: linear-gradient(90deg, var(--bg-hover) 0%, var(--bg-active) 50%, var(--bg-hover) 100%);
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
-.diagram__expand {
+/* Compact floating sketch toolbar */
+.diagram__toolbar {
   position: absolute;
   top: 0.5rem;
-  right: 0.5rem;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: var(--sketch-toolbar-bg);
+  border: 1px solid var(--sketch-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-1);
+  opacity: 0.65;
+  transition: opacity 0.16s ease;
+  z-index: 2;
 }
 
-.diagram:hover .diagram__expand,
-.diagram__expand:focus-visible {
+.diagram:hover .diagram__toolbar,
+.diagram__toolbar:focus-within,
+.diagram__toolbar--visible {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .diagram__expand {
-    opacity: 1;
+  .diagram__toolbar {
+    opacity: 0.95;
   }
 }
 
+.diagram__tool-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.diagram__tool-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.diagram__tool-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.diagram__tool-zoom {
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 0 5px;
+  height: 26px;
+  border-radius: 999px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.diagram__tool-zoom:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.diagram__tool-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--line-2);
+}
+
+/* Fullscreen sketch lightbox */
 .lightbox {
   position: fixed;
   inset: 0;
   z-index: 90;
-  display: grid;
-  place-items: center;
-  padding: 3.5rem 1rem 1rem;
-  background: color-mix(in srgb, var(--bg-app) 94%, transparent);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  animation: fade-in 0.18s ease both;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--sketch-bg);
+  background-image: radial-gradient(var(--sketch-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+  animation: fade-in 0.16s ease both;
 }
 
-.lightbox__body {
+.lightbox__bar {
+  position: fixed;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 95;
+}
+
+.lightbox__bar .diagram__toolbar {
+  position: static;
+  padding: 4px 6px;
+}
+
+.lightbox__canvas {
+  flex: 1;
   width: 100%;
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
   display: grid;
   place-items: center;
+  cursor: grab;
+  touch-action: none;
+  padding: 3.5rem 1.5rem 1.5rem;
 }
 
-.lightbox__body svg {
-  width: 100% !important;
-  max-width: none !important;
-  height: 100% !important;
-  min-width: 0 !important;
+.lightbox__canvas.is-dragging {
+  cursor: grabbing;
 }
 
-.lightbox__close {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+.lightbox__stage {
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+  max-width: 92vw;
+  max-height: 86vh;
+}
+
+.lightbox__canvas.is-dragging .lightbox__stage {
+  transition: none;
+}
+
+.lightbox__stage svg {
+  max-width: 90vw;
+  max-height: 84vh;
+  width: auto !important;
+  height: auto !important;
 }
 
 @media (min-width: 900px) {
   [data-paper='true'] .markdown-body > .diagram {
-    margin-left: calc(var(--sheet-pad-x) * -0.6);
-    margin-right: calc(var(--sheet-pad-x) * -0.6);
+    margin-left: calc(var(--sheet-pad-x) * -0.5);
+    margin-right: calc(var(--sheet-pad-x) * -0.5);
   }
 }
 
