@@ -1037,6 +1037,24 @@
   overflow: visible;
 }
 
+/* Labels keep Mermaid's measured metrics: no extra spacing, and long words wrap
+   instead of being sliced off if a label ever exceeds its box. */
+.diagram__svg foreignObject div,
+.diagram__svg .nodeLabel,
+.diagram__svg .cluster-label,
+.diagram__svg .edgeLabel {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+.diagram__svg .nodeLabel,
+.diagram__svg .nodeLabel p,
+.diagram__svg .cluster-label,
+.diagram__svg .cluster-label span,
+.diagram__svg .cluster-label p {
+  overflow-wrap: break-word;
+}
+
 .diagram__svg .cluster rect,
 .diagram__svg .cluster path {
   stroke-dasharray: 6 5;

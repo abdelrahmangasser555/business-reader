@@ -14,6 +14,39 @@ const ZOOM_STEP = 0.25;
 
 let renderQueue: Promise<unknown> = Promise.resolve();
 
+/**
+ * Mermaid sizes every node box and subgraph title from the label width it measures
+ * while rendering. "document.fonts.ready" can resolve before a web font that nothing
+ * on the page uses yet has even started downloading, so Mermaid would measure the
+ * fallback font and the boxes would end up too narrow once the sketch font swaps in
+ * (labels then get clipped). Explicitly load the sketch fonts first so the measured
+ * font is the font that is painted. Shared by every diagram on the page.
+ */
+let sketchFontsPromise: Promise<void> | null = null;
+function ensureSketchFonts(): Promise<void> {
+  if (sketchFontsPromise) return sketchFontsPromise;
+  sketchFontsPromise = (async () => {
+    if (typeof document === 'undefined' || !document.fonts?.load) return;
+    const sample = 'Office Wi-Fi / LAN & Remote Users · Control Plane + Workers (3-Node etcd Quorum)';
+    const specs = [
+      '400 14px "Shantell Sans"',
+      '500 14px "Shantell Sans"',
+      '600 14px "Shantell Sans"',
+      '400 16px "Shantell Sans"',
+      '400 14px "Patrick Hand"',
+      '400 14px "Architects Daughter"',
+      '500 14px "Caveat"',
+    ];
+    try {
+      await Promise.all(specs.map((spec) => document.fonts.load(spec, sample).catch(() => undefined)));
+      await document.fonts.ready;
+    } catch {
+      // Font loading API unavailable or blocked: render with whatever font is active.
+    }
+  })();
+  return sketchFontsPromise;
+}
+
 function clampZoom(z: number): number {
   return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)) * 100) / 100;
 }
@@ -103,10 +136,8 @@ export function MermaidBlock({ code }: { code: string }) {
     let cancelled = false;
     const job = renderQueue.then(async () => {
       try {
-        if (typeof document !== 'undefined' && document.fonts?.ready) {
-          await document.fonts.ready;
-        }
         const mermaid = await loadMermaid();
+        await ensureSketchFonts();
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: 'strict',
