@@ -100,6 +100,7 @@ export function FileView({
         <div className="reading__main">
           <div className="sheet">
             {header}
+            {content && <Toc contentKey={`${filePath}:${content.length}`} variant="inline" />}
             {error ? (
               <ErrorState message={error} onRetry={() => setRetry((r) => r + 1)} />
             ) : content == null || (loading && !content) ? (
